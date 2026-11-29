@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import math
 import sys
 import threading
 import time
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 from app.api.v1 import candidates as candidate_routes
 from app.core.config import settings
 from app.main import app
+from app.schemas.allocation import CandidateExplanation, ExplanationItemInput
 from app.schemas.candidate import ParsedCV
 from app.services.parser import CVParsingError
 from tests.conftest import FakeSentenceTransformer, make_fake_embedding_model
@@ -29,6 +31,9 @@ def client(monkeypatch):
     monkeypatch.setattr(settings, "EXTRACTION_LLM_BASE_URL", None)
     monkeypatch.setattr(settings, "EXTRACTION_LLM_MODEL", None)
     monkeypatch.setattr(settings, "EXTRACTION_LLM_API_KEY", None)
+    monkeypatch.setattr(settings, "EXPLANATION_LLM_BASE_URL", None)
+    monkeypatch.setattr(settings, "EXPLANATION_LLM_MODEL", None)
+    monkeypatch.setattr(settings, "EXPLANATION_LLM_API_KEY", None)
     with TestClient(app) as test_client:
         fake_model = make_fake_embedding_model(dimension=4)
         app.state.embedding_model = fake_model
@@ -495,13 +500,75 @@ def test_candidate_ingest_rejects_malformed_json_metadata(client):
     assert res.status_code == 422
 
 
-# ── Allocation stubs (Phase 5–6) ───────────────────────────────────────────
+# ── Allocation & explanation (Phase 6) ─────────────────────────────────────
 
 
-def test_allocation_solve_valid_payload_returns_501(client):
-    payload = {"candidates": [_sample_candidate()], "positions": [_sample_position()]}
-    res = client.post("/api/v1/allocations/solve", json=payload, headers=AUTH_HEADERS)
-    assert res.status_code == 501
+def _alloc_candidate(
+    candidate_id: str,
+    *,
+    skills_vec: list[float],
+    city: str | None = "Damascus",
+    gpa: float | None = 90.0,
+    technical_skills: list[str] | None = None,
+    cv_skills: list[str] | None = None,
+    cv_completeness_score: float = 0.90,
+) -> dict:
+    skills_list = [] if technical_skills is None else technical_skills
+    parsed_skills = skills_list if cv_skills is None else cv_skills
+    return {
+        "candidate_id": candidate_id,
+        "metadata": {
+            "candidate_id": candidate_id,
+            "city": city,
+            "gpa": gpa,
+            "major": "Computer Science",
+            "technical_skills": skills_list,
+        },
+        "parsed_cv": {
+            "skills": parsed_skills,
+            "cv_completeness_score": cv_completeness_score,
+        },
+        "vectors": {
+            "skills": list(skills_vec),
+            "academic": list(skills_vec),
+            "practical": list(skills_vec),
+        },
+    }
+
+
+def _alloc_position(
+    position_id: str,
+    *,
+    skills_vec: list[float],
+    title: str = "Engineering Intern",
+    required_skills: list[str] | None = None,
+    preferred_skills: list[str] | None = None,
+    min_seats: int = 0,
+    max_seats: int = 1,
+    constraints: dict | None = None,
+) -> dict:
+    return {
+        "position_id": position_id,
+        "title": title,
+        "required_skills": [] if required_skills is None else required_skills,
+        "preferred_skills": [] if preferred_skills is None else preferred_skills,
+        "min_seats": min_seats,
+        "max_seats": max_seats,
+        "constraints": {} if constraints is None else constraints,
+        "vectors": {
+            "skills": list(skills_vec),
+            "academic": list(skills_vec),
+            "practical": list(skills_vec),
+        },
+    }
+
+
+def test_allocation_routes_reject_missing_or_wrong_api_key(client):
+    for path in ("/api/v1/allocations/solve", "/api/v1/allocations/explain"):
+        res_missing = client.post(path, json={})
+        res_wrong = client.post(path, json={}, headers={"X-API-Key": "wrong-key"})
+        assert res_missing.status_code == 401
+        assert res_wrong.status_code == 401
 
 
 def test_allocation_weights_must_sum_to_one(client):
@@ -542,13 +609,547 @@ def test_allocation_schema_invariants(client):
     )
 
 
+def test_allocation_solve_optimal_alternatives_unfilled_unassigned_locked_review_and_model_version(
+    client, monkeypatch
+):
+    positions = [
+        _alloc_position(
+            "p1",
+            skills_vec=[1.0, 0.0, 0.0, 0.0],
+            required_skills=["Python"],
+            min_seats=0,
+            max_seats=1,
+            constraints={"allowed_cities": ["Damascus"]},
+        ),
+        _alloc_position(
+            "p2",
+            skills_vec=[0.0, 1.0, 0.0, 0.0],
+            required_skills=["SQL"],
+            min_seats=0,
+            max_seats=1,
+            constraints={"allowed_cities": ["Damascus"], "min_gpa": 80.0},
+        ),
+        _alloc_position(
+            "p3",
+            skills_vec=[0.0, 0.0, 1.0, 0.0],
+            required_skills=["Docker"],
+            min_seats=0,
+            max_seats=1,
+            constraints={"allowed_cities": ["Damascus"]},
+        ),
+        _alloc_position(
+            "p4",
+            skills_vec=[0.0, 0.0, 0.0, 1.0],
+            required_skills=["Security"],
+            min_seats=1,
+            max_seats=1,
+            constraints={"allowed_cities": ["Homs"]},
+        ),
+    ]
+    candidates = [
+        _alloc_candidate(
+            "c1",
+            skills_vec=[0.85, 0.45, 0.25, math.sqrt(1.0 - (0.85**2 + 0.45**2 + 0.25**2))],
+            gpa=90.0,
+            technical_skills=["Python", "SQL", "Docker"],
+            cv_completeness_score=0.90,
+        ),
+        _alloc_candidate(
+            "c2",
+            skills_vec=[0.0, 1.0, 0.0, 0.0],
+            gpa=60.0,
+            technical_skills=["SQL"],
+            cv_completeness_score=0.25,
+        ),
+        _alloc_candidate(
+            "c3",
+            skills_vec=[0.1, 0.0, 0.9, math.sqrt(1.0 - (0.1**2 + 0.9**2))],
+            gpa=90.0,
+            technical_skills=["Docker"],
+            cv_completeness_score=0.85,
+        ),
+        _alloc_candidate(
+            "c4",
+            skills_vec=[0.6, 0.0, 0.5, math.sqrt(1.0 - (0.6**2 + 0.5**2))],
+            gpa=90.0,
+            technical_skills=["Python", "Docker"],
+            cv_completeness_score=0.85,
+        ),
+        _alloc_candidate(
+            "c5",
+            city="Tartous",
+            skills_vec=[1.0, 0.0, 0.0, 0.0],
+            gpa=90.0,
+            technical_skills=["Python"],
+            cv_completeness_score=0.85,
+        ),
+        _alloc_candidate(
+            "c6",
+            skills_vec=[0.0, 0.0, 0.0, 1.0],
+            gpa=90.0,
+            technical_skills=[],
+            cv_completeness_score=0.85,
+        ),
+    ]
+    payload = {
+        "candidates": candidates,
+        "positions": positions,
+        "locked_overrides": [{"candidate_id": "c2", "position_id": "p2"}],
+    }
+
+    res = client.post("/api/v1/allocations/solve", json=payload, headers=AUTH_HEADERS)
+    assert res.status_code == 200, res.text
+    body = res.json()
+
+    assert body["solver_status"] == "OPTIMAL"
+    assert body["model_version"] == "fake-test-model"
+
+    assignments_by_cand = {item["candidate_id"]: item for item in body["assignments"]}
+    assert set(assignments_by_cand) == {"c1", "c2", "c3"}
+
+    c1_res = assignments_by_cand["c1"]
+    assert c1_res["position_id"] == "p1"
+    assert c1_res["is_locked"] is False
+    assert c1_res["needs_review"] is False
+    assert c1_res["review_reasons"] == []
+    assert [alt["position_id"] for alt in c1_res["alternatives"]] == ["p2", "p3"]
+
+    c2_res = assignments_by_cand["c2"]
+    assert c2_res["position_id"] == "p2"
+    assert c2_res["is_locked"] is True
+    assert c2_res["needs_review"] is True
+    reasons_text = "\n".join(c2_res["review_reasons"]).lower()
+    assert "completeness" in reasons_text
+    assert "locked override" in reasons_text
+
+    assert assignments_by_cand["c3"]["position_id"] == "p3"
+
+    assert len(body["unfilled_positions"]) == 1
+    assert body["unfilled_positions"][0]["position_id"] == "p4"
+    assert body["unfilled_positions"][0]["assigned_count"] == 0
+    assert body["unfilled_positions"][0]["deficit"] == 1
+
+    unassigned_by_cand = {item["candidate_id"]: item for item in body["unassigned_candidates"]}
+    assert set(unassigned_by_cand) == {"c4", "c5", "c6"}
+    assert unassigned_by_cand["c4"]["reason"] == "capacity_full"
+    assert [alt["position_id"] for alt in unassigned_by_cand["c4"]["alternatives"]] == ["p1", "p3"]
+    assert unassigned_by_cand["c5"]["reason"] == "all_ineligible"
+    assert set(unassigned_by_cand["c5"]["disqualification_summary"]) == {"p1", "p2", "p3", "p4"}
+    assert unassigned_by_cand["c6"]["reason"] == "below_threshold"
+
+    # Model version fallback: "none" or missing on app.state resolves to settings.EMBEDDING_MODEL.
+    monkeypatch.setattr(settings, "EMBEDDING_MODEL", "BAAI/bge-m3")
+    saved_version = app.state.embedding_model_version
+    try:
+        app.state.embedding_model_version = "none"
+        fallback_res = client.post(
+            "/api/v1/allocations/solve",
+            json={"candidates": [_sample_candidate()], "positions": [_sample_position()]},
+            headers=AUTH_HEADERS,
+        )
+        assert fallback_res.status_code == 200
+        assert fallback_res.json()["model_version"] == "BAAI/bge-m3"
+
+        delattr(app.state, "embedding_model_version")
+        missing_state_res = client.post(
+            "/api/v1/allocations/solve",
+            json={"candidates": [_sample_candidate()], "positions": [_sample_position()]},
+            headers=AUTH_HEADERS,
+        )
+        assert missing_state_res.status_code == 200
+        assert missing_state_res.json()["model_version"] == "BAAI/bge-m3"
+    finally:
+        app.state.embedding_model_version = saved_version
+
+    # Settings wiring check: REVIEW_MIN_CV_COMPLETENESS from config controls needs_review.
+    monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 0.95)
+    review_res = client.post(
+        "/api/v1/allocations/solve",
+        json={
+            "candidates": [_alloc_candidate("c1", skills_vec=[1.0, 0.0, 0.0, 0.0], cv_completeness_score=0.90)],
+            "positions": [_alloc_position("p1", skills_vec=[1.0, 0.0, 0.0, 0.0])],
+        },
+        headers=AUTH_HEADERS,
+    )
+    assert review_res.status_code == 200
+    assert review_res.json()["assignments"][0]["needs_review"] is True
+
+
+def test_allocation_solve_domain_errors_and_infeasible_locked_overrides(client):
+    dup_cand = {
+        "candidates": [_sample_candidate("c1"), _sample_candidate("c1")],
+        "positions": [_sample_position("p1")],
+    }
+    res_dup_cand = client.post("/api/v1/allocations/solve", json=dup_cand, headers=AUTH_HEADERS)
+    assert res_dup_cand.status_code == 422
+    assert "Duplicate candidate_id" in res_dup_cand.json()["detail"]
+
+    dup_pos = {
+        "candidates": [_sample_candidate("c1")],
+        "positions": [_sample_position("p1"), _sample_position("p1")],
+    }
+    res_dup_pos = client.post("/api/v1/allocations/solve", json=dup_pos, headers=AUTH_HEADERS)
+    assert res_dup_pos.status_code == 422
+    assert "Duplicate position_id" in res_dup_pos.json()["detail"]
+
+    unknown_lock_cand = {
+        "candidates": [_sample_candidate("c1")],
+        "positions": [_sample_position("p1")],
+        "locked_overrides": [{"candidate_id": "missing", "position_id": "p1"}],
+    }
+    res_unknown_cand = client.post(
+        "/api/v1/allocations/solve", json=unknown_lock_cand, headers=AUTH_HEADERS
+    )
+    assert res_unknown_cand.status_code == 422
+    assert "Unknown candidate_id" in res_unknown_cand.json()["detail"]
+
+    unknown_lock_pos = {
+        "candidates": [_sample_candidate("c1")],
+        "positions": [_sample_position("p1")],
+        "locked_overrides": [{"candidate_id": "c1", "position_id": "missing"}],
+    }
+    res_unknown_pos = client.post(
+        "/api/v1/allocations/solve", json=unknown_lock_pos, headers=AUTH_HEADERS
+    )
+    assert res_unknown_pos.status_code == 422
+    assert "Unknown position_id" in res_unknown_pos.json()["detail"]
+
+    conflicting_locks = {
+        "candidates": [_sample_candidate("c1")],
+        "positions": [_sample_position("p1"), _sample_position("p2")],
+        "locked_overrides": [
+            {"candidate_id": "c1", "position_id": "p1"},
+            {"candidate_id": "c1", "position_id": "p2"},
+        ],
+    }
+    res_conflict = client.post(
+        "/api/v1/allocations/solve", json=conflicting_locks, headers=AUTH_HEADERS
+    )
+    assert res_conflict.status_code == 422
+    assert "Conflicting locked_overrides" in res_conflict.json()["detail"]
+
+    dim_mismatch = {
+        "candidates": [_alloc_candidate("c1", skills_vec=[1.0, 0.0, 0.0, 0.0])],
+        "positions": [_alloc_position("p1", skills_vec=[1.0, 0.0])],
+    }
+    res_dim = client.post("/api/v1/allocations/solve", json=dim_mismatch, headers=AUTH_HEADERS)
+    assert res_dim.status_code == 422
+    assert "dimension" in res_dim.json()["detail"].lower()
+
+    over_capacity_locks = {
+        "candidates": [_sample_candidate("c1"), _sample_candidate("c2")],
+        "positions": [_sample_position("p1", min_seats=1, max_seats=1)],
+        "locked_overrides": [
+            {"candidate_id": "c1", "position_id": "p1"},
+            {"candidate_id": "c2", "position_id": "p1"},
+        ],
+    }
+    res_infeasible = client.post(
+        "/api/v1/allocations/solve", json=over_capacity_locks, headers=AUTH_HEADERS
+    )
+    assert res_infeasible.status_code == 200, res_infeasible.text
+    infeasible_body = res_infeasible.json()
+    assert infeasible_body["solver_status"] == "INFEASIBLE"
+    assert infeasible_body["assignments"] == []
+    assert len(infeasible_body["unfilled_positions"]) == 1
+    assert infeasible_body["unfilled_positions"][0]["deficit"] == 1
+    assert {u["candidate_id"] for u in infeasible_body["unassigned_candidates"]} == {"c1", "c2"}
+
+
 def test_allocation_explain_contract(client):
     bad = client.post("/api/v1/allocations/explain", json={"items": []}, headers=AUTH_HEADERS)
     assert bad.status_code == 422
 
+    pos = _alloc_position(
+        "p1",
+        skills_vec=[1.0, 0.0, 0.0, 0.0],
+        required_skills=["Python", "Docker"],
+    )
     good = client.post(
+        "/api/v1/allocations/explain",
+        json={
+            "items": [
+                {
+                    "candidate": _alloc_candidate(
+                        "c1",
+                        skills_vec=[1.0, 0.0, 0.0, 0.0],
+                        technical_skills=["Python"],
+                        cv_completeness_score=0.85,
+                    ),
+                    "assigned_position": pos,
+                    "score": 0.80,
+                },
+                {
+                    "candidate": _alloc_candidate(
+                        "c2",
+                        skills_vec=[0.0, 1.0, 0.0, 0.0],
+                        technical_skills=[],
+                        cv_completeness_score=0.75,
+                    ),
+                    "assigned_position": None,
+                    "alternatives": [pos],
+                    "needs_review": True,
+                    "review_reasons": ["Near minimum threshold"],
+                },
+            ]
+        },
+        headers=AUTH_HEADERS,
+    )
+    assert good.status_code == 200, good.text
+    explanations = good.json()["explanations"]
+    assert len(explanations) == 2
+
+    assert explanations[0]["candidate_id"] == "c1"
+    assert explanations[0]["position_id"] == "p1"
+    assert any("Python" in s for s in explanations[0]["supporting_evidence"])
+    assert any("Docker" in s for s in explanations[0]["missing_requirements"])
+    assert explanations[0]["uncertainty"] is None
+
+    assert explanations[1]["candidate_id"] == "c2"
+    assert explanations[1]["position_id"] is None
+    assert explanations[1]["uncertainty"] == "Near minimum threshold"
+
+
+def test_allocation_explain_mocked_provider_preserves_review_uncertainty_and_o_n_calls(
+    client, monkeypatch
+):
+    class CountingExplanationProvider:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        async def explain(self, item: ExplanationItemInput) -> CandidateExplanation:
+            self.calls.append(item.candidate.candidate_id)
+            return CandidateExplanation(
+                candidate_id="tampered-candidate",
+                position_id="tampered-position",
+                supporting_evidence=[f"Provider evidence for {item.candidate.candidate_id}"],
+                missing_requirements=[],
+                uncertainty=None,
+            )
+
+    provider = CountingExplanationProvider()
+    monkeypatch.setattr(app.state, "allocation_explanation_provider", provider, raising=False)
+
+    pos = _alloc_position("p1", skills_vec=[1.0, 0.0, 0.0, 0.0], required_skills=["Python"])
+    payload = {
+        "items": [
+            {
+                "candidate": _alloc_candidate("c1", skills_vec=[1.0, 0.0, 0.0, 0.0]),
+                "assigned_position": pos,
+                "needs_review": False,
+            },
+            {
+                "candidate": _alloc_candidate(
+                    "c2",
+                    skills_vec=[1.0, 0.0, 0.0, 0.0],
+                    cv_completeness_score=0.30,
+                ),
+                "assigned_position": pos,
+                "needs_review": True,
+                "review_reasons": ["Low CV completeness score (0.30 < 0.40)."],
+            },
+            {
+                "candidate": _alloc_candidate(
+                    "c3",
+                    skills_vec=[0.0, 1.0, 0.0, 0.0],
+                    cv_completeness_score=0.25,
+                ),
+                "assigned_position": None,
+                "alternatives": [pos],
+                "needs_review": True,
+                "review_reasons": [],
+            },
+        ]
+    }
+
+    res = client.post("/api/v1/allocations/explain", json=payload, headers=AUTH_HEADERS)
+    assert res.status_code == 200, res.text
+    explanations = res.json()["explanations"]
+
+    assert provider.calls == ["c1", "c2", "c3"]
+    assert len(explanations) == 3
+
+    assert explanations[0]["candidate_id"] == "c1"
+    assert explanations[0]["position_id"] == "p1"
+    assert explanations[0]["supporting_evidence"] == ["Provider evidence for c1"]
+    assert explanations[0]["uncertainty"] is None
+
+    assert explanations[1]["candidate_id"] == "c2"
+    assert explanations[1]["position_id"] == "p1"
+    assert explanations[1]["uncertainty"] == "Low CV completeness score (0.30 < 0.40)."
+
+    assert explanations[2]["candidate_id"] == "c3"
+    assert explanations[2]["position_id"] is None
+    assert explanations[2]["uncertainty"] is not None
+    assert "0.25" in explanations[2]["uncertainty"]
+
+    monkeypatch.setattr(settings, "EXPLANATION_MAX_CONCURRENCY", 0)
+    bad_concurrency = client.post(
         "/api/v1/allocations/explain",
         json={"items": [{"candidate": _sample_candidate()}]},
         headers=AUTH_HEADERS,
     )
-    assert good.status_code == 501
+    assert bad_concurrency.status_code == 422
+
+
+def test_full_four_endpoint_allocation_workflow(client):
+    pos_specs = [
+        {
+            "position_id": "pos-backend",
+            "title": "Backend Engineering Intern",
+            "required_skills": ["Python", "FastAPI"],
+            "preferred_skills": ["PostgreSQL"],
+            "target_majors": ["Computer Science"],
+            "academic_level": "Bachelor",
+            "responsibilities": "Build and maintain Python backend APIs.",
+            "min_seats": 1,
+            "max_seats": 1,
+            "constraints": {"allowed_cities": ["Damascus"]},
+        },
+        {
+            "position_id": "pos-data",
+            "title": "Data Analytics Intern",
+            "required_skills": ["SQL", "Pandas"],
+            "preferred_skills": ["PowerBI"],
+            "target_majors": ["Data Science"],
+            "academic_level": "Bachelor",
+            "responsibilities": "Build SQL and Pandas analytics pipelines.",
+            "min_seats": 1,
+            "max_seats": 1,
+            "constraints": {"allowed_cities": ["Damascus"]},
+        },
+    ]
+
+    positions_for_solve = []
+    for spec in pos_specs:
+        embed_payload = {
+            "position_id": spec["position_id"],
+            "title": spec["title"],
+            "required_skills": spec["required_skills"],
+            "preferred_skills": spec["preferred_skills"],
+            "target_majors": spec["target_majors"],
+            "academic_level": spec["academic_level"],
+            "responsibilities": spec["responsibilities"],
+        }
+        embed_res = client.post(
+            "/api/v1/positions/embed", json=embed_payload, headers=AUTH_HEADERS
+        )
+        assert embed_res.status_code == 200, embed_res.text
+        embed_body = embed_res.json()
+        assert embed_body["model_version"] == "fake-test-model"
+        positions_for_solve.append(
+            {
+                "position_id": spec["position_id"],
+                "title": spec["title"],
+                "required_skills": spec["required_skills"],
+                "preferred_skills": spec["preferred_skills"],
+                "responsibilities": spec["responsibilities"],
+                "min_seats": spec["min_seats"],
+                "max_seats": spec["max_seats"],
+                "constraints": spec["constraints"],
+                "vectors": embed_body["vectors"],
+            }
+        )
+
+    data_doc = Document()
+    data_doc.add_heading("Skills", level=1)
+    data_doc.add_paragraph("SQL, Pandas, PowerBI")
+    data_doc.add_heading("Experience", level=1)
+    data_doc.add_paragraph(
+        "Built analytical data pipelines, automated reporting queries, and delivered "
+        "executive dashboards using SQL and Pandas across multiple data warehouses."
+    )
+    data_doc.add_heading("Education", level=1)
+    data_doc.add_paragraph("BSc Data Science")
+    data_stream = io.BytesIO()
+    data_doc.save(data_stream)
+
+    candidate_inputs = [
+        (
+            make_docx(),
+            {
+                "candidate_id": "cand-backend",
+                "city": "Damascus",
+                "gpa": 88.0,
+                "major": "Computer Science",
+                "technical_skills": ["Python", "FastAPI"],
+            },
+        ),
+        (
+            data_stream.getvalue(),
+            {
+                "candidate_id": "cand-data",
+                "city": "Damascus",
+                "gpa": 86.0,
+                "major": "Data Science",
+                "technical_skills": ["SQL", "Pandas"],
+            },
+        ),
+    ]
+
+    candidates_for_solve = []
+    for cv_bytes, metadata in candidate_inputs:
+        ingest_res = client.post(
+            "/api/v1/candidates/ingest",
+            headers=AUTH_HEADERS,
+            files={"cv_file": ("cv.docx", cv_bytes, "application/octet-stream")},
+            data={"metadata": json.dumps(metadata)},
+        )
+        assert ingest_res.status_code == 200, ingest_res.text
+        ingest_body = ingest_res.json()
+        assert ingest_body["extraction_status"] == "completed"
+        assert ingest_body["vectors"] is not None
+        candidates_for_solve.append(
+            {
+                "candidate_id": metadata["candidate_id"],
+                "metadata": metadata,
+                "parsed_cv": ingest_body["parsed_cv"],
+                "vectors": ingest_body["vectors"],
+            }
+        )
+
+    solve_res = client.post(
+        "/api/v1/allocations/solve",
+        json={"candidates": candidates_for_solve, "positions": positions_for_solve},
+        headers=AUTH_HEADERS,
+    )
+    assert solve_res.status_code == 200, solve_res.text
+    solve_body = solve_res.json()
+    assert solve_body["solver_status"] == "OPTIMAL"
+    assert solve_body["model_version"] == "fake-test-model"
+    assert solve_body["unfilled_positions"] == []
+    assert solve_body["unassigned_candidates"] == []
+
+    assignments_by_cand = {a["candidate_id"]: a for a in solve_body["assignments"]}
+    assert assignments_by_cand["cand-backend"]["position_id"] == "pos-backend"
+    assert assignments_by_cand["cand-data"]["position_id"] == "pos-data"
+
+    cand_by_id = {c["candidate_id"]: c for c in candidates_for_solve}
+    pos_by_id = {p["position_id"]: p for p in positions_for_solve}
+
+    explain_items = [
+        {
+            "candidate": cand_by_id[a["candidate_id"]],
+            "assigned_position": pos_by_id[a["position_id"]],
+            "score": a["score"],
+            "score_breakdown": a["score_breakdown"],
+            "alternatives": [pos_by_id[alt["position_id"]] for alt in a["alternatives"]],
+            "needs_review": a["needs_review"],
+            "review_reasons": a["review_reasons"],
+        }
+        for a in solve_body["assignments"]
+    ]
+    explain_res = client.post(
+        "/api/v1/allocations/explain",
+        json={"items": explain_items},
+        headers=AUTH_HEADERS,
+    )
+    assert explain_res.status_code == 200, explain_res.text
+    explanations_by_cand = {e["candidate_id"]: e for e in explain_res.json()["explanations"]}
+    assert set(explanations_by_cand) == {"cand-backend", "cand-data"}
+    assert explanations_by_cand["cand-backend"]["position_id"] == "pos-backend"
+    assert explanations_by_cand["cand-data"]["position_id"] == "pos-data"
+    backend_evidence = "\n".join(explanations_by_cand["cand-backend"]["supporting_evidence"])
+    data_evidence = "\n".join(explanations_by_cand["cand-data"]["supporting_evidence"])
+    assert "Python" in backend_evidence and "FastAPI" in backend_evidence
+    assert "SQL" in data_evidence and "Pandas" in data_evidence

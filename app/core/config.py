@@ -24,6 +24,21 @@ class Settings(BaseSettings):
     EXTRACTION_LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
     EXTRACTION_LLM_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0)
 
+    # Phase 6: CP-SAT allocation solver, review flags, and explainability.
+    SOLVER_UNFILLED_PENALTY: int = Field(default=50_000, gt=0)
+    SOLVER_MAX_TIME_SECONDS: float = Field(default=10.0, gt=0)
+    REVIEW_MIN_CV_COMPLETENESS: float = Field(default=0.40, ge=0.0, le=1.0)
+    REVIEW_THRESHOLD_MARGIN: float = Field(default=0.05, ge=0.0, le=1.0)
+    REVIEW_ALTERNATIVE_GAP: float = Field(default=0.03, ge=0.0, le=1.0)
+
+    EXPLANATION_LLM_BASE_URL: str | None = None
+    EXPLANATION_LLM_API_KEY: str | None = None
+    EXPLANATION_LLM_MODEL: str | None = None
+    EXPLANATION_LLM_TIMEOUT_SECONDS: float | None = Field(default=None, gt=0)
+    EXPLANATION_LLM_MAX_RETRIES: int | None = Field(default=None, ge=0, le=10)
+    EXPLANATION_LLM_RETRY_BACKOFF_SECONDS: float | None = Field(default=None, ge=0)
+    EXPLANATION_MAX_CONCURRENCY: int = Field(default=5, ge=1)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
