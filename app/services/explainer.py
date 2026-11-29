@@ -11,9 +11,11 @@ import asyncio
 from collections.abc import Sequence
 import json
 import logging
+import math
 from typing import Any, Protocol
 
 import httpx
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
@@ -21,6 +23,7 @@ from app.schemas.allocation import (
     AllocationExplainResponse,
     CandidateExplanation,
     ExplanationItemInput,
+    UnassignedReason,
 )
 from app.schemas.position import PositionForAllocation
 from app.services.constraints import evaluate_eligibility
@@ -35,7 +38,7 @@ from app.services.text_matching import (
 logger = logging.getLogger(__name__)
 
 _STRONG_FACET_THRESHOLD = 0.65
-_LOW_CV_COMPLETENESS_THRESHOLD = 0.40
+DEFAULT_LOW_CV_COMPLETENESS_THRESHOLD: float = 0.40
 _UNSUPPORTED_STRICT_SCHEMA_KEYS = {
     "default",
     "minimum",
@@ -43,18 +46,68 @@ _UNSUPPORTED_STRICT_SCHEMA_KEYS = {
     "exclusiveMinimum",
     "exclusiveMaximum",
 }
+_UNASSIGNED_REASON_MESSAGES: dict[UnassignedReason, str] = {
+    "capacity_full": (
+        "Unassigned due to seat capacity: eligible positions reached max_seats "
+        "(capacity_full)."
+    ),
+    "below_threshold": (
+        "Unassigned because eligible match scores were below min_match_threshold "
+        "(below_threshold)."
+    ),
+    "all_ineligible": (
+        "Unassigned because candidate failed hard eligibility constraints for "
+        "all positions (all_ineligible)."
+    ),
+}
 
 _SYSTEM_PROMPT = (
     "You explain candidate-to-position allocation decisions for HR reviewers. "
     "Return only the requested JSON object. Ground every statement strictly in "
     "the provided JSON context: do not invent skills, experience, scores, or "
     "personal identifying information (names, emails, phone numbers, IDs, or "
-    "addresses). If assigned_position is present, evaluate against it; "
-    "otherwise evaluate against the top alternative if available, or note that "
-    "no target position was provided. Put positive evidence in "
-    "supporting_evidence, gaps or disqualifications in missing_requirements, and "
-    "review/low-completeness caveats in uncertainty (or null if none apply)."
+    "addresses). If assigned_position is present, evaluate against it, and if "
+    "is_locked is true, explicitly note in supporting_evidence that placement "
+    "was set by an HR locked override while still reporting any eligibility "
+    "disqualifications or skill gaps. If assigned_position is null, evaluate "
+    "against the top alternative if available (or note that no target position "
+    "was provided) and accurately reflect unassigned_reason: for "
+    "'capacity_full', clarify that eligible positions reached max_seats seat "
+    "capacity rather than portraying a qualified candidate as unqualified; for "
+    "'below_threshold', note match scores were below min_match_threshold; for "
+    "'all_ineligible', note hard eligibility constraints failed across all "
+    "positions. Put positive evidence in supporting_evidence, gaps, "
+    "disqualifications, or unassigned reasons in missing_requirements, and "
+    "review or low_cv_completeness caveats in uncertainty (or null if none apply)."
 )
+
+
+def _resolve_cv_completeness_threshold(
+    low_cv_completeness_threshold: float | None = None,
+) -> float:
+    raw = (
+        getattr(
+            settings,
+            "REVIEW_MIN_CV_COMPLETENESS",
+            DEFAULT_LOW_CV_COMPLETENESS_THRESHOLD,
+        )
+        if low_cv_completeness_threshold is None
+        else low_cv_completeness_threshold
+    )
+    if isinstance(raw, (bool, np.bool_)) or not isinstance(
+        raw, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(
+            "low_cv_completeness_threshold must be a finite float in [0.0, 1.0] "
+            f"(got {raw!r})."
+        )
+    resolved = float(raw)
+    if not math.isfinite(resolved) or not (0.0 <= resolved <= 1.0):
+        raise ValueError(
+            "low_cv_completeness_threshold must be a finite float in [0.0, 1.0] "
+            f"(got {raw!r})."
+        )
+    return 0.0 if resolved == 0.0 else resolved
 
 
 class ExplanationProvider(Protocol):
@@ -102,7 +155,12 @@ class OpenAICompatibleExplanationProvider:
         self.retry_backoff_seconds = max(0.0, retry_backoff_seconds)
         self.transport = transport
 
-    async def explain(self, item: ExplanationItemInput) -> CandidateExplanation:
+    async def explain(
+        self,
+        item: ExplanationItemInput,
+        *,
+        low_cv_completeness_threshold: float | None = None,
+    ) -> CandidateExplanation:
         validated_item = (
             item
             if isinstance(item, ExplanationItemInput)
@@ -114,7 +172,13 @@ class OpenAICompatibleExplanationProvider:
             "temperature": 0,
             "messages": [
                 {"role": "system", "content": _SYSTEM_PROMPT},
-                {"role": "user", "content": _build_user_prompt(validated_item)},
+                {
+                    "role": "user",
+                    "content": _build_user_prompt(
+                        validated_item,
+                        low_cv_completeness_threshold=low_cv_completeness_threshold,
+                    ),
+                },
             ],
             "response_format": {
                 "type": "json_schema",
@@ -245,37 +309,59 @@ def _strip_json_fence(content: str) -> str:
     return stripped
 
 
-def _build_user_prompt(item: ExplanationItemInput) -> str:
+def _build_user_prompt(
+    item: ExplanationItemInput,
+    *,
+    low_cv_completeness_threshold: float | None = None,
+) -> str:
+    validated_item = (
+        item
+        if isinstance(item, ExplanationItemInput)
+        else ExplanationItemInput.model_validate(item)
+    )
+    resolved_cv_threshold = _resolve_cv_completeness_threshold(
+        low_cv_completeness_threshold
+    )
     candidate_payload = {
-        "candidate_id": item.candidate.candidate_id,
-        "metadata": item.candidate.metadata.model_dump(
+        "candidate_id": validated_item.candidate.candidate_id,
+        "metadata": validated_item.candidate.metadata.model_dump(
             exclude={"candidate_id"}, exclude_none=True
         ),
-        "parsed_cv": item.candidate.parsed_cv.model_dump(),
+        "parsed_cv": validated_item.candidate.parsed_cv.model_dump(),
     }
     context: dict[str, Any] = {
         "candidate": candidate_payload,
         "assigned_position": (
-            item.assigned_position.model_dump(exclude={"vectors"}, exclude_none=True)
-            if item.assigned_position is not None
+            validated_item.assigned_position.model_dump(
+                exclude={"vectors"}, exclude_none=True
+            )
+            if validated_item.assigned_position is not None
             else None
         ),
         "alternatives": [
             alt.model_dump(exclude={"vectors"}, exclude_none=True)
-            for alt in item.alternatives
+            for alt in validated_item.alternatives
         ],
-        "score": item.score,
+        "score": validated_item.score,
         "score_breakdown": (
-            item.score_breakdown.model_dump()
-            if item.score_breakdown is not None
+            validated_item.score_breakdown.model_dump()
+            if validated_item.score_breakdown is not None
             else None
         ),
-        "needs_review": item.needs_review,
-        "review_reasons": item.review_reasons,
+        "is_locked": validated_item.is_locked,
+        "unassigned_reason": validated_item.unassigned_reason,
+        "needs_review": validated_item.needs_review,
+        "review_reasons": validated_item.review_reasons,
     }
-    target_position = _resolve_target_position(item)
+    completeness = validated_item.candidate.parsed_cv.cv_completeness_score
+    if completeness < resolved_cv_threshold:
+        context["low_cv_completeness"] = (
+            f"Low CV completeness score ({completeness:.2f} < "
+            f"{resolved_cv_threshold:.2f}); extracted profile may be incomplete."
+        )
+    target_position = _resolve_target_position(validated_item)
     if target_position is not None:
-        eligibility = evaluate_eligibility([item.candidate], [target_position])
+        eligibility = evaluate_eligibility([validated_item.candidate], [target_position])
         reasons = eligibility.reasons_for_pair(0, 0)
         if reasons:
             context["target_eligibility_disqualifications"] = reasons
@@ -407,30 +493,44 @@ def _partition_skill_matches(
     return matched, unmatched
 
 
-def _build_deterministic_uncertainty(item: ExplanationItemInput) -> str | None:
+def _build_deterministic_uncertainty(
+    item: ExplanationItemInput,
+    *,
+    low_cv_completeness_threshold: float | None = None,
+) -> str | None:
+    resolved_cv_threshold = _resolve_cv_completeness_threshold(
+        low_cv_completeness_threshold
+    )
     cleaned_reasons = _dedupe_clean_strings(item.review_reasons)
     if cleaned_reasons:
         return "; ".join(cleaned_reasons)
 
     completeness = item.candidate.parsed_cv.cv_completeness_score
     if item.needs_review:
-        if completeness < _LOW_CV_COMPLETENESS_THRESHOLD:
+        if completeness < resolved_cv_threshold:
             return (
                 "Flagged for HR review; low CV completeness score "
-                f"({completeness:.2f} < {_LOW_CV_COMPLETENESS_THRESHOLD:.2f})."
+                f"({completeness:.2f} < {resolved_cv_threshold:.2f})."
             )
         return "Flagged for HR review before finalizing placement."
 
-    if completeness < _LOW_CV_COMPLETENESS_THRESHOLD:
+    if completeness < resolved_cv_threshold:
         return (
             f"Low CV completeness score ({completeness:.2f} < "
-            f"{_LOW_CV_COMPLETENESS_THRESHOLD:.2f}); extracted profile may be incomplete."
+            f"{resolved_cv_threshold:.2f}); extracted profile may be incomplete."
         )
     return None
 
 
-def build_deterministic_explanation(item: ExplanationItemInput) -> CandidateExplanation:
+def build_deterministic_explanation(
+    item: ExplanationItemInput,
+    *,
+    low_cv_completeness_threshold: float | None = None,
+) -> CandidateExplanation:
     """Build a deterministic, zero-network CandidateExplanation for an allocation item."""
+    resolved_cv_threshold = _resolve_cv_completeness_threshold(
+        low_cv_completeness_threshold
+    )
     validated_item = (
         item
         if isinstance(item, ExplanationItemInput)
@@ -445,6 +545,20 @@ def build_deterministic_explanation(item: ExplanationItemInput) -> CandidateExpl
     supporting_evidence: list[str] = []
     missing_requirements: list[str] = []
     failed_rules: set[str] = set()
+
+    if validated_item.assigned_position is not None and validated_item.is_locked:
+        supporting_evidence.append("Placement set by HR locked override.")
+
+    if (
+        validated_item.assigned_position is None
+        and validated_item.unassigned_reason is not None
+    ):
+        missing_requirements.append(
+            _UNASSIGNED_REASON_MESSAGES.get(
+                validated_item.unassigned_reason,
+                f"Unassigned ({validated_item.unassigned_reason}).",
+            )
+        )
 
     if target_position is not None:
         eligibility = evaluate_eligibility([candidate], [target_position])
@@ -574,7 +688,10 @@ def build_deterministic_explanation(item: ExplanationItemInput) -> CandidateExpl
         ),
         supporting_evidence=supporting_evidence,
         missing_requirements=missing_requirements,
-        uncertainty=_build_deterministic_uncertainty(validated_item),
+        uncertainty=_build_deterministic_uncertainty(
+            validated_item,
+            low_cv_completeness_threshold=resolved_cv_threshold,
+        ),
     )
 
 
@@ -618,7 +735,12 @@ def _resolve_overall_timeout(provider: ExplanationProvider) -> float:
 def _enforce_explanation_integrity(
     item: ExplanationItemInput,
     explanation: CandidateExplanation,
+    *,
+    low_cv_completeness_threshold: float | None = None,
 ) -> CandidateExplanation:
+    resolved_cv_threshold = _resolve_cv_completeness_threshold(
+        low_cv_completeness_threshold
+    )
     expected_candidate_id = item.candidate.candidate_id
     expected_position_id = (
         item.assigned_position.position_id
@@ -626,8 +748,11 @@ def _enforce_explanation_integrity(
         else None
     )
     uncertainty = _clean_optional_text(explanation.uncertainty)
-    if item.needs_review and uncertainty is None:
-        uncertainty = _build_deterministic_uncertainty(item)
+    if uncertainty is None:
+        uncertainty = _build_deterministic_uncertainty(
+            item,
+            low_cv_completeness_threshold=resolved_cv_threshold,
+        )
 
     return CandidateExplanation(
         candidate_id=expected_candidate_id,
@@ -643,6 +768,7 @@ async def explain_allocations(
     *,
     provider: ExplanationProvider | None = None,
     max_concurrency: int = 5,
+    low_cv_completeness_threshold: float | None = None,
 ) -> AllocationExplainResponse:
     """Generate post-hoc explanations for allocation items with O(N) bounded calls."""
     if isinstance(items, (str, bytes)) or not isinstance(items, Sequence) or not items:
@@ -655,6 +781,9 @@ async def explain_allocations(
         raise ValueError(
             f"max_concurrency must be an integer >= 1 (got {max_concurrency!r})."
         )
+    resolved_cv_threshold = _resolve_cv_completeness_threshold(
+        low_cv_completeness_threshold
+    )
 
     validated_items = [
         item
@@ -669,7 +798,11 @@ async def explain_allocations(
     if selected_provider is None:
         return AllocationExplainResponse(
             explanations=[
-                build_deterministic_explanation(item) for item in validated_items
+                build_deterministic_explanation(
+                    item,
+                    low_cv_completeness_threshold=resolved_cv_threshold,
+                )
+                for item in validated_items
             ]
         )
 
@@ -679,19 +812,34 @@ async def explain_allocations(
     async def _explain_single(item: ExplanationItemInput) -> CandidateExplanation:
         async with semaphore:
             try:
+                coro = (
+                    selected_provider.explain(
+                        item,
+                        low_cv_completeness_threshold=resolved_cv_threshold,
+                    )
+                    if isinstance(selected_provider, OpenAICompatibleExplanationProvider)
+                    else selected_provider.explain(item)
+                )
                 raw = await asyncio.wait_for(
-                    selected_provider.explain(item),
+                    coro,
                     timeout=overall_timeout,
                 )
                 validated = CandidateExplanation.model_validate(raw)
-                return _enforce_explanation_integrity(item, validated)
+                return _enforce_explanation_integrity(
+                    item,
+                    validated,
+                    low_cv_completeness_threshold=resolved_cv_threshold,
+                )
             except Exception as exc:
                 logger.warning(
                     "Explanation generation failed for candidate %s; using deterministic fallback (%s)",
                     item.candidate.candidate_id,
                     type(exc).__name__,
                 )
-                return build_deterministic_explanation(item)
+                return build_deterministic_explanation(
+                    item,
+                    low_cv_completeness_threshold=resolved_cv_threshold,
+                )
 
     explanations = await asyncio.gather(
         *(_explain_single(item) for item in validated_items)

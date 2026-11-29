@@ -26,7 +26,14 @@ from app.schemas.allocation import (
 )
 from app.schemas.position import PositionForAllocation
 from app.services.constraints import EligibilityResult, evaluate_eligibility
-from app.services.scorer import PrunedGraph, ScoringResult, SparseEdge, prune_sparse_graph, score_pairs
+from app.services.scorer import (
+    SCORE_SCALE_FACTOR,
+    PrunedGraph,
+    ScoringResult,
+    SparseEdge,
+    prune_sparse_graph,
+    score_pairs,
+)
 
 DEFAULT_UNFILLED_PENALTY: int = 50_000
 DEFAULT_SOLVER_MAX_TIME_SECONDS: float = 10.0
@@ -35,7 +42,7 @@ DEFAULT_NEAR_THRESHOLD_MARGIN: float = 0.05
 DEFAULT_NEAR_TIE_GAP: float = 0.03
 
 _NEAR_THRESHOLD_EPSILON = 1e-12
-_SolverStatusStr = Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE"]
+_SolverStatusStr = Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN"]
 
 
 def _validate_positive_int(value: int, name: str) -> int:
@@ -72,7 +79,7 @@ def _validate_inputs(
     request: AllocationSolveRequest,
     *,
     model_version: str,
-    unfilled_penalty: int,
+    unfilled_penalty: int | None,
     max_time_seconds: float,
     low_cv_completeness_threshold: float,
     near_threshold_margin: float,
@@ -87,8 +94,17 @@ def _validate_inputs(
         raise ValueError(
             f"model_version must be a string (got {type(model_version).__name__})."
         )
+    # Scale dynamic penalty above any cohort-wide reassignment chain score drop.
+    resolved_penalty = (
+        max(
+            DEFAULT_UNFILLED_PENALTY,
+            len(request.candidates) * SCORE_SCALE_FACTOR + 1,
+        )
+        if unfilled_penalty is None
+        else _validate_positive_int(unfilled_penalty, "unfilled_penalty")
+    )
     return (
-        _validate_positive_int(unfilled_penalty, "unfilled_penalty"),
+        resolved_penalty,
         _validate_finite_float(
             max_time_seconds, "max_time_seconds", strictly_positive=True
         ),
@@ -160,8 +176,10 @@ def _map_solver_status(status: cp_model.CpSolverStatus) -> _SolverStatusStr:
         return "OPTIMAL"
     if status == cp_model.FEASIBLE:
         return "FEASIBLE"
-    if status in (cp_model.INFEASIBLE, cp_model.UNKNOWN):
+    if status == cp_model.INFEASIBLE:
         return "INFEASIBLE"
+    if status == cp_model.UNKNOWN:
+        return "UNKNOWN"
     raise RuntimeError(f"Unexpected CP-SAT solver status: {status!r}.")
 
 
@@ -197,7 +215,8 @@ def _build_review_reasons(
             f"({request.min_match_threshold:.2f}) via locked override."
         )
     elif (
-        edge.score
+        near_threshold_margin > 0.0
+        and edge.score
         <= request.min_match_threshold + near_threshold_margin + _NEAR_THRESHOLD_EPSILON
     ):
         reasons.append(
@@ -338,7 +357,7 @@ def solve_allocations(
     request: AllocationSolveRequest,
     *,
     model_version: str = "",
-    unfilled_penalty: int = DEFAULT_UNFILLED_PENALTY,
+    unfilled_penalty: int | None = None,
     max_time_seconds: float = DEFAULT_SOLVER_MAX_TIME_SECONDS,
     low_cv_completeness_threshold: float = DEFAULT_LOW_CV_COMPLETENESS_THRESHOLD,
     near_threshold_margin: float = DEFAULT_NEAR_THRESHOLD_MARGIN,

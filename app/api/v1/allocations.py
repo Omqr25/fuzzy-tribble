@@ -61,6 +61,7 @@ async def explain_allocations(
             payload.items,
             provider=provider,
             max_concurrency=settings.EXPLANATION_MAX_CONCURRENCY,
+            low_cv_completeness_threshold=settings.REVIEW_MIN_CV_COMPLETENESS,
         )
     except ValueError as exc:
         raise HTTPException(

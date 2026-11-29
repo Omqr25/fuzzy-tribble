@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     EXTRACTION_LLM_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0)
 
     # Phase 6: CP-SAT allocation solver, review flags, and explainability.
-    SOLVER_UNFILLED_PENALTY: int = Field(default=50_000, gt=0)
+    SOLVER_UNFILLED_PENALTY: int | None = Field(default=None, gt=0)
     SOLVER_MAX_TIME_SECONDS: float = Field(default=10.0, gt=0)
     REVIEW_MIN_CV_COMPLETENESS: float = Field(default=0.40, ge=0.0, le=1.0)
     REVIEW_THRESHOLD_MARGIN: float = Field(default=0.05, ge=0.0, le=1.0)

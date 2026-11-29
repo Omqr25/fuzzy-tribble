@@ -90,7 +90,7 @@ class UnassignedCandidate(BaseModel):
 
 
 class AllocationSolveResponse(BaseModel):
-    solver_status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE"]
+    solver_status: Literal["OPTIMAL", "FEASIBLE", "INFEASIBLE", "UNKNOWN"]
     assignments: list[AssignmentResult]
     unfilled_positions: list[UnfilledPosition]
     unassigned_candidates: list[UnassignedCandidate]
@@ -107,6 +107,8 @@ class ExplanationItemInput(BaseModel):
     alternatives: list[PositionForAllocation] = Field(default_factory=list, max_length=2)
     needs_review: bool = False
     review_reasons: list[str] = Field(default_factory=list)
+    is_locked: bool = False
+    unassigned_reason: UnassignedReason | None = None
 
 
 class AllocationExplainRequest(BaseModel):

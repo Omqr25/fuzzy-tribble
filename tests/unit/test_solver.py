@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 
+from ortools.sat.python import cp_model
 import pytest
 
 from app.core.config import settings
@@ -198,6 +199,59 @@ class TestSoftMinSeatsAndPenalty:
         assert res_low_penalty.unfilled_positions[0].position_id == "p_mandatory"
         assert res_low_penalty.unfilled_positions[0].deficit == 1
 
+    def test_dynamic_unfilled_penalty_beats_long_augmenting_chain_over_fixed_50k(self):
+        # 7 mandatory positions (min_seats=1, max_seats=1) and 7 all-eligible candidates.
+        # c0..c5 strongly prefer p0..p5 (0.96 -> 9_600) over p1..p6 (0.06 -> 600), while
+        # c6 only qualifies above threshold for p0 (0.06 -> 600).
+        # Filling p6 requires 6 cascading reassignments (drop 6 * 9_000 = 54_000; net drop
+        # 57_600 - 4_200 = 53_400 > 50_000), which exceeds fixed DEFAULT_UNFILLED_PENALTY.
+        dim = 8
+        positions = [
+            _position(f"p{i}", skills_vec=_basis(dim, i), min_seats=1, max_seats=1)
+            for i in range(7)
+        ]
+        candidates: list[CandidateForAllocation] = []
+        for i in range(6):
+            vec = [0.0] * dim
+            vec[i] = 0.96
+            vec[i + 1] = 0.06
+            vec[7] = math.sqrt(1.0 - (0.96**2 + 0.06**2))
+            candidates.append(_candidate(f"c{i}", skills_vec=vec))
+
+        vec_c6 = [0.0] * dim
+        vec_c6[0] = 0.06
+        vec_c6[7] = math.sqrt(1.0 - 0.06**2)
+        candidates.append(_candidate("c6", skills_vec=vec_c6))
+
+        request = AllocationSolveRequest(
+            candidates=candidates,
+            positions=positions,
+            min_match_threshold=0.05,
+        )
+
+        # Fixed 50_000 penalty sacrifices p6 (objective 57_600 - 50_000 = 7_600 > 4_200).
+        res_fixed = solve_allocations(request, unfilled_penalty=DEFAULT_UNFILLED_PENALTY)
+        assert res_fixed.solver_status == "OPTIMAL"
+        assert len(res_fixed.unfilled_positions) == 1
+        assert res_fixed.unfilled_positions[0].position_id == "p6"
+        assert res_fixed.unfilled_positions[0].deficit == 1
+
+        # Dynamic penalty (max(50_000, 7 * 10_000 + 1) = 70_001) fills all mandatory seats.
+        res_dynamic = solve_allocations(request, unfilled_penalty=None)
+        assert res_dynamic.solver_status == "OPTIMAL"
+        assert res_dynamic.unfilled_positions == []
+        assert res_dynamic.unassigned_candidates == []
+        assert {a.candidate_id: a.position_id for a in res_dynamic.assignments} == {
+            "c6": "p0",
+            "c0": "p1",
+            "c1": "p2",
+            "c2": "p3",
+            "c3": "p4",
+            "c4": "p5",
+            "c5": "p6",
+        }
+        assert solve_allocations(request) == res_dynamic
+
 
 class TestGlobalVsGreedyAndEligibility:
     def test_global_optimization_beats_greedy_assignment(self):
@@ -357,6 +411,85 @@ class TestLockedOverrides:
         assert "p2" in unassigned["c1"].disqualification_summary
         assert unassigned["c3"].reason == "below_threshold"
         assert [alt.position_id for alt in unassigned["c3"].alternatives] == ["p1"]
+
+
+class TestSolverStatuses:
+    def test_timeout_unknown_returns_unknown_not_infeasible_with_unfilled_and_unassigned(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            cp_model.CpSolver,
+            "solve",
+            lambda self, model: cp_model.UNKNOWN,
+        )
+
+        p1 = _position(
+            "p1",
+            skills_vec=_basis(4, 0),
+            min_seats=1,
+            max_seats=1,
+            allowed_cities=["Damascus"],
+        )
+        p2 = _position(
+            "p2",
+            skills_vec=_basis(4, 1),
+            min_seats=0,
+            max_seats=1,
+            min_gpa=95.0,
+        )
+        c_qualified = _candidate(
+            "c_qualified",
+            city="Damascus",
+            gpa=85.0,
+            skills_vec=_pair_with_score(0.85, primary_axis=0),
+        )
+        c_below = _candidate(
+            "c_below",
+            city="Damascus",
+            gpa=85.0,
+            skills_vec=_pair_with_score(0.30, primary_axis=0),
+        )
+        c_ineligible = _candidate(
+            "c_ineligible",
+            city="Aleppo",
+            gpa=85.0,
+            skills_vec=_pair_with_score(0.90, primary_axis=0),
+        )
+
+        res = solve_allocations(
+            AllocationSolveRequest(
+                candidates=[c_qualified, c_below, c_ineligible],
+                positions=[p1, p2],
+            )
+        )
+        assert res.solver_status == "UNKNOWN"
+        assert res.solver_status != "INFEASIBLE"
+        assert res.assignments == []
+
+        assert len(res.unfilled_positions) == 1
+        assert res.unfilled_positions[0].position_id == "p1"
+        assert res.unfilled_positions[0].assigned_count == 0
+        assert res.unfilled_positions[0].deficit == 1
+
+        unassigned = {u.candidate_id: u for u in res.unassigned_candidates}
+        assert set(unassigned.keys()) == {"c_qualified", "c_below", "c_ineligible"}
+        assert unassigned["c_qualified"].reason == "capacity_full"
+        assert [alt.position_id for alt in unassigned["c_qualified"].alternatives] == ["p1"]
+        assert unassigned["c_below"].reason == "below_threshold"
+        assert unassigned["c_ineligible"].reason == "all_ineligible"
+        assert set(unassigned["c_ineligible"].disqualification_summary.keys()) == {"p1", "p2"}
+
+    def test_model_invalid_raises_runtime_error(self, monkeypatch):
+        monkeypatch.setattr(
+            cp_model.CpSolver,
+            "solve",
+            lambda self, model: cp_model.MODEL_INVALID,
+        )
+
+        p1 = _position("p1", skills_vec=_basis(4, 0))
+        c1 = _candidate("c1", skills_vec=_pair_with_score(0.85, primary_axis=0))
+        with pytest.raises(RuntimeError, match="Unexpected CP-SAT solver status"):
+            solve_allocations(AllocationSolveRequest(candidates=[c1], positions=[p1]))
 
 
 class TestUnassignedCandidatesAndDiagnostics:
@@ -525,11 +658,12 @@ class TestReviewFlags:
     def test_zero_thresholds_and_margins_disable_optional_flags(self):
         p1 = _position("p1", skills_vec=_basis(4, 0), max_seats=1)
         p2 = _position("p2", skills_vec=_basis(4, 1), max_seats=1)
-        # cv_completeness=0.0, score on p1=0.60 (> 0.45 + 0.0), score on p2=0.59 (gap 0.01, disabled when near_tie_gap=0.0)
+        # Exact boundary edge.score == min_match_threshold (0.45 == 0.45) with cv_completeness=0.0
+        # and zero score gap between p1 and p2 must not flag when thresholds/margins are 0.0.
         c1 = _candidate(
             "c1",
             cv_completeness_score=0.0,
-            skills_vec=[0.60, 0.59, 0.0, math.sqrt(1 - (0.60**2 + 0.59**2))],
+            skills_vec=[0.45, 0.45, 0.0, math.sqrt(1 - (0.45**2 + 0.45**2))],
         )
         res = solve_allocations(
             AllocationSolveRequest(candidates=[c1], positions=[p1, p2]),
@@ -537,8 +671,32 @@ class TestReviewFlags:
             near_threshold_margin=0.0,
             near_tie_gap=0.0,
         )
+        assert res.assignments[0].score == 0.45
         assert res.assignments[0].needs_review is False
         assert res.assignments[0].review_reasons == []
+
+        # Locked override with score < min_match_threshold must still flag when near_threshold_margin=0.0.
+        c_locked_low = _candidate(
+            "c_locked_low",
+            cv_completeness_score=0.0,
+            skills_vec=_pair_with_score(0.40, primary_axis=0),
+        )
+        res_locked = solve_allocations(
+            AllocationSolveRequest(
+                candidates=[c_locked_low],
+                positions=[p1, p2],
+                locked_overrides=[
+                    LockedOverride(candidate_id="c_locked_low", position_id="p1")
+                ],
+            ),
+            low_cv_completeness_threshold=0.0,
+            near_threshold_margin=0.0,
+            near_tie_gap=0.0,
+        )
+        assert res_locked.assignments[0].is_locked is True
+        assert res_locked.assignments[0].needs_review is True
+        assert len(res_locked.assignments[0].review_reasons) == 1
+        assert "below minimum threshold" in res_locked.assignments[0].review_reasons[0].lower()
 
     def test_multiple_review_reasons_accumulate(self):
         p1 = _position("p1", skills_vec=_basis(4, 0), max_seats=1, min_gpa=95.0)

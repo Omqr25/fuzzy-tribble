@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 
 import httpx
+import numpy as np
 import pytest
 
 from app.core.config import settings
@@ -22,8 +23,11 @@ from app.schemas.position import (
     PositionForAllocation,
 )
 from app.services.explainer import (
+    DEFAULT_LOW_CV_COMPLETENESS_THRESHOLD,
     ExplanationProviderError,
     OpenAICompatibleExplanationProvider,
+    _SYSTEM_PROMPT,
+    _build_user_prompt,
     build_deterministic_explanation,
     explain_allocations,
     get_configured_explanation_provider,
@@ -309,6 +313,158 @@ class TestBuildDeterministicExplanation:
             )
         )
         assert r4.uncertainty is None
+
+    def test_review_min_cv_completeness_setting_and_explicit_threshold_override(
+        self, monkeypatch
+    ):
+        assert DEFAULT_LOW_CV_COMPLETENESS_THRESHOLD == 0.40
+        base_pos = _position("p1")
+        item_mid = ExplanationItemInput(
+            candidate=_candidate("c-mid", cv={"cv_completeness_score": 0.55}),
+            assigned_position=base_pos,
+            needs_review=False,
+        )
+        item_edge = ExplanationItemInput(
+            candidate=_candidate("c-edge", cv={"cv_completeness_score": 0.70}),
+            assigned_position=base_pos,
+            needs_review=False,
+        )
+
+        # Config override applies when caller leaves threshold unset.
+        monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 0.70)
+        from_settings = build_deterministic_explanation(item_mid)
+        assert from_settings.uncertainty is not None
+        assert "0.55 < 0.70" in from_settings.uncertainty
+        assert build_deterministic_explanation(item_edge).uncertainty is None
+
+        # Explicit caller override takes precedence over settings.REVIEW_MIN_CV_COMPLETENESS.
+        overridden_lower = build_deterministic_explanation(
+            item_mid, low_cv_completeness_threshold=0.50
+        )
+        assert overridden_lower.uncertainty is None
+
+        overridden_higher = build_deterministic_explanation(
+            item_mid, low_cv_completeness_threshold=0.60
+        )
+        assert overridden_higher.uncertainty is not None
+        assert "0.55 < 0.60" in overridden_higher.uncertainty
+
+        for invalid in (
+            True,
+            False,
+            np.bool_(True),
+            -0.01,
+            1.01,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            "0.5",
+        ):
+            with pytest.raises(ValueError):
+                build_deterministic_explanation(
+                    item_mid, low_cv_completeness_threshold=invalid  # type: ignore[arg-type]
+                )
+
+        monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 1.5)
+        with pytest.raises(ValueError):
+            build_deterministic_explanation(item_mid)
+
+    def test_locked_override_and_unassigned_reasons_deterministic(self):
+        pos = _position("p1", required_skills=["Python"], preferred_skills=["SQL"])
+
+        locked_assigned = build_deterministic_explanation(
+            ExplanationItemInput(
+                candidate=_candidate(
+                    "c-locked",
+                    technical_skills=["Python"],
+                    cv={"cv_completeness_score": 0.85},
+                ),
+                assigned_position=pos,
+                is_locked=True,
+            )
+        )
+        assert (
+            "Placement set by HR locked override."
+            in locked_assigned.supporting_evidence
+        )
+
+        unlocked_assigned = build_deterministic_explanation(
+            ExplanationItemInput(
+                candidate=_candidate(
+                    "c-unlocked",
+                    technical_skills=["Python"],
+                    cv={"cv_completeness_score": 0.85},
+                ),
+                assigned_position=pos,
+                is_locked=False,
+            )
+        )
+        assert (
+            "Placement set by HR locked override."
+            not in unlocked_assigned.supporting_evidence
+        )
+
+        # is_locked=True without assigned_position should not claim locked placement.
+        locked_unassigned = build_deterministic_explanation(
+            ExplanationItemInput(
+                candidate=_candidate("c-unassigned-locked", cv={"cv_completeness_score": 0.85}),
+                assigned_position=None,
+                alternatives=[pos],
+                is_locked=True,
+                unassigned_reason="capacity_full",
+            )
+        )
+        assert (
+            "Placement set by HR locked override."
+            not in locked_unassigned.supporting_evidence
+        )
+
+        # Unassigned reasons produce clear missing_requirements entries while preserving
+        # positive evidence for qualified capacity_full candidates.
+        cap_full = build_deterministic_explanation(
+            ExplanationItemInput(
+                candidate=_candidate(
+                    "c-cap",
+                    technical_skills=["Python", "SQL"],
+                    cv={"cv_completeness_score": 0.85},
+                ),
+                assigned_position=None,
+                alternatives=[pos],
+                unassigned_reason="capacity_full",
+            )
+        )
+        assert cap_full.position_id is None
+        assert (
+            "Unassigned due to seat capacity: eligible positions reached max_seats (capacity_full)."
+            in cap_full.missing_requirements
+        )
+        assert any("Matched required skills" in s for s in cap_full.supporting_evidence)
+
+        below_thresh = build_deterministic_explanation(
+            ExplanationItemInput(
+                candidate=_candidate("c-thresh", cv={"cv_completeness_score": 0.85}),
+                assigned_position=None,
+                alternatives=[pos],
+                unassigned_reason="below_threshold",
+            )
+        )
+        assert (
+            "Unassigned because eligible match scores were below min_match_threshold (below_threshold)."
+            in below_thresh.missing_requirements
+        )
+
+        all_inelig = build_deterministic_explanation(
+            ExplanationItemInput(
+                candidate=_candidate("c-inelig", cv={"cv_completeness_score": 0.85}),
+                assigned_position=None,
+                alternatives=[],
+                unassigned_reason="all_ineligible",
+            )
+        )
+        assert (
+            "Unassigned because candidate failed hard eligibility constraints for all positions (all_ineligible)."
+            in all_inelig.missing_requirements
+        )
 
 
 class TestConfiguredProviderSettings:
@@ -637,6 +793,150 @@ class TestExplainAllocationsBatch:
         )
         assert [e.supporting_evidence for e in response.explanations] == [["ok"]] * 5
 
+    @pytest.mark.anyio
+    async def test_explain_allocations_respects_cv_completeness_setting_and_override(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "EXTRACTION_LLM_BASE_URL", None)
+        monkeypatch.setattr(settings, "EXTRACTION_LLM_MODEL", None)
+        monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 0.70)
+
+        item_mid = ExplanationItemInput(
+            candidate=_candidate("c-mid", cv={"cv_completeness_score": 0.55}),
+            assigned_position=_position("p1"),
+            needs_review=False,
+        )
+        item_ok = ExplanationItemInput(
+            candidate=_candidate("c-ok", cv={"cv_completeness_score": 0.75}),
+            assigned_position=_position("p2"),
+            needs_review=False,
+        )
+
+        # Deterministic batch obeys settings.REVIEW_MIN_CV_COMPLETENESS == 0.70.
+        det_res = await explain_allocations([item_mid, item_ok])
+        assert det_res.explanations[0].uncertainty is not None
+        assert "0.55 < 0.70" in det_res.explanations[0].uncertainty
+        assert det_res.explanations[1].uncertainty is None
+
+        # Explicit override lowers threshold to 0.50 -> no low-completeness uncertainty.
+        det_override = await explain_allocations(
+            [item_mid, item_ok], low_cv_completeness_threshold=0.50
+        )
+        assert det_override.explanations[0].uncertainty is None
+        assert det_override.explanations[1].uncertainty is None
+
+        # OpenAI provider receives threshold hint in prompt and enforces integrity.
+        seen_contexts: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            user_content = json.loads(request.content)["messages"][1]["content"]
+            seen_contexts.append(json.loads(user_content.split("CONTEXT:\n", 1)[1]))
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "supporting_evidence": ["Python fit"],
+                                        "missing_requirements": [],
+                                        "uncertainty": None,
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                },
+            )
+
+        openai_provider = OpenAICompatibleExplanationProvider(
+            base_url="https://llm.example/v1",
+            model="exp-test-model",
+            max_retries=0,
+            retry_backoff_seconds=0.0,
+            transport=httpx.MockTransport(handler),
+        )
+        llm_res = await explain_allocations(
+            [item_mid, item_ok],
+            provider=openai_provider,
+            low_cv_completeness_threshold=0.70,
+        )
+        assert llm_res.explanations[0].uncertainty is not None
+        assert "0.55 < 0.70" in llm_res.explanations[0].uncertainty
+        assert llm_res.explanations[1].uncertainty is None
+        by_cid = {ctx["candidate"]["candidate_id"]: ctx for ctx in seen_contexts}
+        assert "low_cv_completeness" in by_cid["c-mid"]
+        assert "0.70" in by_cid["c-mid"]["low_cv_completeness"]
+        assert "low_cv_completeness" not in by_cid["c-ok"]
+
+        for invalid in (True, np.bool_(False), -0.1, 1.1, float("nan")):
+            with pytest.raises(ValueError):
+                await explain_allocations(
+                    [item_mid], low_cv_completeness_threshold=invalid  # type: ignore[arg-type]
+                )
+
+    @pytest.mark.anyio
+    async def test_preserves_deterministic_uncertainty_when_needs_review_false(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 0.40)
+
+        class NullUncertaintyProvider:
+            async def explain(self, item: ExplanationItemInput) -> CandidateExplanation:
+                cid = item.candidate.candidate_id
+                return CandidateExplanation(
+                    candidate_id=cid,
+                    position_id=(
+                        item.assigned_position.position_id
+                        if item.assigned_position
+                        else None
+                    ),
+                    supporting_evidence=[f"Evidence for {cid}"],
+                    missing_requirements=[],
+                    uncertainty="   " if cid == "c-reasons" else None,
+                )
+
+        items = [
+            # (a) Unassigned candidate with low cv_completeness_score and needs_review=False.
+            ExplanationItemInput(
+                candidate=_candidate("c-unassigned-low", cv={"cv_completeness_score": 0.25}),
+                assigned_position=None,
+                alternatives=[_position("alt-1")],
+                needs_review=False,
+                review_reasons=[],
+                unassigned_reason="capacity_full",
+            ),
+            # (b) Item with non-empty review_reasons and needs_review=False.
+            ExplanationItemInput(
+                candidate=_candidate("c-reasons", cv={"cv_completeness_score": 0.90}),
+                assigned_position=_position("p-reasons"),
+                needs_review=False,
+                review_reasons=["Near tie between p-reasons and alt-2"],
+            ),
+            # (c) Complete CV and no review flags -> stays None.
+            ExplanationItemInput(
+                candidate=_candidate("c-clean", cv={"cv_completeness_score": 0.80}),
+                assigned_position=_position("p-clean"),
+                needs_review=False,
+                review_reasons=[],
+            ),
+        ]
+
+        response = await explain_allocations(items, provider=NullUncertaintyProvider())
+        expls = response.explanations
+
+        assert expls[0].candidate_id == "c-unassigned-low"
+        assert expls[0].position_id is None
+        assert expls[0].uncertainty is not None
+        assert "0.25 < 0.40" in expls[0].uncertainty
+
+        assert expls[1].candidate_id == "c-reasons"
+        assert expls[1].uncertainty == "Near tie between p-reasons and alt-2"
+
+        assert expls[2].candidate_id == "c-clean"
+        assert expls[2].uncertainty is None
+
 
 class TestOpenAICompatibleExplanationProvider:
     @pytest.mark.anyio
@@ -924,3 +1224,62 @@ class TestOpenAICompatibleExplanationProvider:
         assert response.explanations[1].position_id == "p-fail"
         assert any("Python" in s for s in response.explanations[1].supporting_evidence)
         assert any("Go" in s for s in response.explanations[1].missing_requirements)
+
+    def test_user_prompt_context_and_system_prompt_fields(self, monkeypatch):
+        monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 0.40)
+
+        assert "is_locked" in _SYSTEM_PROMPT
+        assert "unassigned_reason" in _SYSTEM_PROMPT
+        assert "capacity_full" in _SYSTEM_PROMPT
+        assert "below_threshold" in _SYSTEM_PROMPT
+        assert "all_ineligible" in _SYSTEM_PROMPT
+        assert "low_cv_completeness" in _SYSTEM_PROMPT
+
+        pos = _position("p1", required_skills=["Python"])
+        locked_prompt = _build_user_prompt(
+            ExplanationItemInput(
+                candidate=_candidate(
+                    "c-locked",
+                    technical_skills=["Python"],
+                    cv={"cv_completeness_score": 0.85},
+                ),
+                assigned_position=pos,
+                is_locked=True,
+            )
+        )
+        locked_ctx = json.loads(locked_prompt.split("CONTEXT:\n", 1)[1])
+        assert locked_ctx["is_locked"] is True
+        assert locked_ctx["unassigned_reason"] is None
+        assert "low_cv_completeness" not in locked_ctx
+
+        for reason in ("capacity_full", "below_threshold", "all_ineligible"):
+            unassigned_prompt = _build_user_prompt(
+                ExplanationItemInput(
+                    candidate=_candidate(
+                        f"c-{reason}",
+                        cv={"cv_completeness_score": 0.30},
+                    ),
+                    assigned_position=None,
+                    alternatives=[pos] if reason != "all_ineligible" else [],
+                    is_locked=False,
+                    unassigned_reason=reason,
+                )
+            )
+            ctx = json.loads(unassigned_prompt.split("CONTEXT:\n", 1)[1])
+            assert ctx["is_locked"] is False
+            assert ctx["unassigned_reason"] == reason
+            assert "low_cv_completeness" in ctx
+            assert "0.30 < 0.40" in ctx["low_cv_completeness"]
+
+        # Threshold override controls low_cv_completeness in _build_user_prompt too.
+        custom_prompt = _build_user_prompt(
+            ExplanationItemInput(
+                candidate=_candidate("c-custom", cv={"cv_completeness_score": 0.55}),
+                assigned_position=None,
+                unassigned_reason="capacity_full",
+            ),
+            low_cv_completeness_threshold=0.70,
+        )
+        custom_ctx = json.loads(custom_prompt.split("CONTEXT:\n", 1)[1])
+        assert custom_ctx["unassigned_reason"] == "capacity_full"
+        assert "0.55 < 0.70" in custom_ctx["low_cv_completeness"]

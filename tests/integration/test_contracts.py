@@ -11,6 +11,7 @@ import pymupdf
 import pytest
 from docx import Document
 from fastapi.testclient import TestClient
+from ortools.sat.python import cp_model
 
 from app.api.v1 import candidates as candidate_routes
 from app.core.config import settings
@@ -856,6 +857,137 @@ def test_allocation_solve_domain_errors_and_infeasible_locked_overrides(client):
     assert {u["candidate_id"] for u in infeasible_body["unassigned_candidates"]} == {"c1", "c2"}
 
 
+def test_allocation_solve_returns_unknown_when_cp_solver_returns_unknown(client, monkeypatch):
+    monkeypatch.setattr(cp_model.CpSolver, "solve", lambda self, model: cp_model.UNKNOWN)
+
+    payload = {
+        "candidates": [
+            _alloc_candidate(
+                "c1",
+                skills_vec=[1.0, 0.0, 0.0, 0.0],
+                technical_skills=["Python"],
+            )
+        ],
+        "positions": [
+            _alloc_position(
+                "p1",
+                skills_vec=[1.0, 0.0, 0.0, 0.0],
+                required_skills=["Python"],
+                min_seats=1,
+                max_seats=1,
+            )
+        ],
+    }
+
+    res = client.post("/api/v1/allocations/solve", json=payload, headers=AUTH_HEADERS)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["solver_status"] == "UNKNOWN"
+    assert body["solver_status"] != "INFEASIBLE"
+    assert body["assignments"] == []
+    assert len(body["unfilled_positions"]) == 1
+    assert body["unfilled_positions"][0]["position_id"] == "p1"
+    assert body["unfilled_positions"][0]["deficit"] == 1
+    assert len(body["unassigned_candidates"]) == 1
+    assert body["unassigned_candidates"][0]["candidate_id"] == "c1"
+    assert body["unassigned_candidates"][0]["reason"] == "capacity_full"
+
+
+def test_review_min_cv_completeness_parity_between_solve_and_explain(client, monkeypatch):
+    monkeypatch.setattr(settings, "REVIEW_MIN_CV_COMPLETENESS", 0.70)
+
+    p1 = _alloc_position("p1", skills_vec=[1.0, 0.0, 0.0, 0.0], required_skills=["Python"])
+    p2 = _alloc_position("p2", skills_vec=[0.0, 1.0, 0.0, 0.0], required_skills=["SQL"])
+    c_low = _alloc_candidate(
+        "c-low",
+        skills_vec=[1.0, 0.0, 0.0, 0.0],
+        technical_skills=["Python"],
+        cv_completeness_score=0.60,
+    )
+    c_ok = _alloc_candidate(
+        "c-ok",
+        skills_vec=[0.0, 1.0, 0.0, 0.0],
+        technical_skills=["SQL"],
+        cv_completeness_score=0.75,
+    )
+
+    solve_res = client.post(
+        "/api/v1/allocations/solve",
+        json={"candidates": [c_low, c_ok], "positions": [p1, p2]},
+        headers=AUTH_HEADERS,
+    )
+    assert solve_res.status_code == 200, solve_res.text
+    solve_body = solve_res.json()
+    assert solve_body["solver_status"] == "OPTIMAL"
+
+    assignments_by_cand = {a["candidate_id"]: a for a in solve_body["assignments"]}
+    assert assignments_by_cand["c-low"]["needs_review"] is True
+    assert any("0.60 < 0.70" in reason for reason in assignments_by_cand["c-low"]["review_reasons"])
+    assert assignments_by_cand["c-ok"]["needs_review"] is False
+    assert assignments_by_cand["c-ok"]["review_reasons"] == []
+
+    explain_payload = {
+        "items": [
+            {
+                "candidate": c_low,
+                "assigned_position": None,
+                "alternatives": [p1],
+                "needs_review": False,
+                "review_reasons": [],
+                "unassigned_reason": "capacity_full",
+            },
+            {
+                "candidate": c_ok,
+                "assigned_position": None,
+                "alternatives": [p2],
+                "needs_review": False,
+                "review_reasons": [],
+                "unassigned_reason": "capacity_full",
+            },
+        ]
+    }
+
+    # 1. Deterministic fallback respects settings.REVIEW_MIN_CV_COMPLETENESS.
+    assert getattr(app.state, "allocation_explanation_provider", None) is None
+    det_res = client.post("/api/v1/allocations/explain", json=explain_payload, headers=AUTH_HEADERS)
+    assert det_res.status_code == 200, det_res.text
+    det_expls = {e["candidate_id"]: e for e in det_res.json()["explanations"]}
+    assert det_expls["c-low"]["position_id"] is None
+    assert det_expls["c-low"]["uncertainty"] is not None
+    assert "0.60 < 0.70" in det_expls["c-low"]["uncertainty"]
+    assert "completeness" in det_expls["c-low"]["uncertainty"].lower()
+    assert det_expls["c-ok"]["position_id"] is None
+    assert det_expls["c-ok"]["uncertainty"] is None
+
+    # 2. Custom allocation_explanation_provider returning uncertainty=None also respects 0.70.
+    class NullUncertaintyProvider:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        async def explain(self, item: ExplanationItemInput) -> CandidateExplanation:
+            self.calls.append(item.candidate.candidate_id)
+            return CandidateExplanation(
+                candidate_id=item.candidate.candidate_id,
+                position_id=None,
+                supporting_evidence=[f"Provider evidence for {item.candidate.candidate_id}"],
+                missing_requirements=[],
+                uncertainty=None,
+            )
+
+    provider = NullUncertaintyProvider()
+    monkeypatch.setattr(app.state, "allocation_explanation_provider", provider, raising=False)
+    llm_res = client.post("/api/v1/allocations/explain", json=explain_payload, headers=AUTH_HEADERS)
+    assert llm_res.status_code == 200, llm_res.text
+    assert provider.calls == ["c-low", "c-ok"]
+    llm_expls = {e["candidate_id"]: e for e in llm_res.json()["explanations"]}
+    assert llm_expls["c-low"]["position_id"] is None
+    assert llm_expls["c-low"]["uncertainty"] is not None
+    assert "0.60 < 0.70" in llm_expls["c-low"]["uncertainty"]
+    assert "completeness" in llm_expls["c-low"]["uncertainty"].lower()
+    assert llm_expls["c-ok"]["position_id"] is None
+    assert llm_expls["c-ok"]["uncertainty"] is None
+
+
 def test_allocation_explain_contract(client):
     bad = client.post("/api/v1/allocations/explain", json={"items": []}, headers=AUTH_HEADERS)
     assert bad.status_code == 422
@@ -891,13 +1023,38 @@ def test_allocation_explain_contract(client):
                     "needs_review": True,
                     "review_reasons": ["Near minimum threshold"],
                 },
+                {
+                    "candidate": _alloc_candidate(
+                        "c3",
+                        skills_vec=[1.0, 0.0, 0.0, 0.0],
+                        technical_skills=["Python"],
+                        cv_completeness_score=0.85,
+                    ),
+                    "assigned_position": pos,
+                    "score": 0.70,
+                    "is_locked": True,
+                    "needs_review": True,
+                    "review_reasons": ["Locked override"],
+                },
+                {
+                    "candidate": _alloc_candidate(
+                        "c4",
+                        skills_vec=[1.0, 0.0, 0.0, 0.0],
+                        technical_skills=["Python", "Docker"],
+                        cv_completeness_score=0.85,
+                    ),
+                    "assigned_position": None,
+                    "alternatives": [pos],
+                    "needs_review": False,
+                    "unassigned_reason": "capacity_full",
+                },
             ]
         },
         headers=AUTH_HEADERS,
     )
     assert good.status_code == 200, good.text
     explanations = good.json()["explanations"]
-    assert len(explanations) == 2
+    assert len(explanations) == 4
 
     assert explanations[0]["candidate_id"] == "c1"
     assert explanations[0]["position_id"] == "p1"
@@ -908,6 +1065,17 @@ def test_allocation_explain_contract(client):
     assert explanations[1]["candidate_id"] == "c2"
     assert explanations[1]["position_id"] is None
     assert explanations[1]["uncertainty"] == "Near minimum threshold"
+
+    assert explanations[2]["candidate_id"] == "c3"
+    assert explanations[2]["position_id"] == "p1"
+    assert "Placement set by HR locked override." in explanations[2]["supporting_evidence"]
+    assert explanations[2]["uncertainty"] == "Locked override"
+
+    assert explanations[3]["candidate_id"] == "c4"
+    assert explanations[3]["position_id"] is None
+    assert any("capacity_full" in s for s in explanations[3]["missing_requirements"])
+    assert any("Python" in s and "Docker" in s for s in explanations[3]["supporting_evidence"])
+    assert explanations[3]["uncertainty"] is None
 
 
 def test_allocation_explain_mocked_provider_preserves_review_uncertainty_and_o_n_calls(
@@ -1085,6 +1253,16 @@ def test_full_four_endpoint_allocation_workflow(client):
                 "technical_skills": ["SQL", "Pandas"],
             },
         ),
+        (
+            make_docx(),
+            {
+                "candidate_id": "cand-overflow",
+                "city": "Damascus",
+                "gpa": 84.0,
+                "major": "Computer Science",
+                "technical_skills": ["Python", "FastAPI"],
+            },
+        ),
     ]
 
     candidates_for_solve = []
@@ -1110,7 +1288,13 @@ def test_full_four_endpoint_allocation_workflow(client):
 
     solve_res = client.post(
         "/api/v1/allocations/solve",
-        json={"candidates": candidates_for_solve, "positions": positions_for_solve},
+        json={
+            "candidates": candidates_for_solve,
+            "positions": positions_for_solve,
+            "locked_overrides": [
+                {"candidate_id": "cand-backend", "position_id": "pos-backend"}
+            ],
+        },
         headers=AUTH_HEADERS,
     )
     assert solve_res.status_code == 200, solve_res.text
@@ -1118,11 +1302,18 @@ def test_full_four_endpoint_allocation_workflow(client):
     assert solve_body["solver_status"] == "OPTIMAL"
     assert solve_body["model_version"] == "fake-test-model"
     assert solve_body["unfilled_positions"] == []
-    assert solve_body["unassigned_candidates"] == []
 
     assignments_by_cand = {a["candidate_id"]: a for a in solve_body["assignments"]}
+    assert set(assignments_by_cand) == {"cand-backend", "cand-data"}
     assert assignments_by_cand["cand-backend"]["position_id"] == "pos-backend"
+    assert assignments_by_cand["cand-backend"]["is_locked"] is True
     assert assignments_by_cand["cand-data"]["position_id"] == "pos-data"
+    assert assignments_by_cand["cand-data"]["is_locked"] is False
+
+    unassigned_by_cand = {u["candidate_id"]: u for u in solve_body["unassigned_candidates"]}
+    assert set(unassigned_by_cand) == {"cand-overflow"}
+    assert unassigned_by_cand["cand-overflow"]["reason"] == "capacity_full"
+    assert [alt["position_id"] for alt in unassigned_by_cand["cand-overflow"]["alternatives"]]
 
     cand_by_id = {c["candidate_id"]: c for c in candidates_for_solve}
     pos_by_id = {p["position_id"]: p for p in positions_for_solve}
@@ -1134,10 +1325,21 @@ def test_full_four_endpoint_allocation_workflow(client):
             "score": a["score"],
             "score_breakdown": a["score_breakdown"],
             "alternatives": [pos_by_id[alt["position_id"]] for alt in a["alternatives"]],
+            "is_locked": a["is_locked"],
             "needs_review": a["needs_review"],
             "review_reasons": a["review_reasons"],
         }
         for a in solve_body["assignments"]
+    ] + [
+        {
+            "candidate": cand_by_id[u["candidate_id"]],
+            "assigned_position": None,
+            "alternatives": [pos_by_id[alt["position_id"]] for alt in u["alternatives"]],
+            "unassigned_reason": u["reason"],
+            "needs_review": False,
+            "review_reasons": [],
+        }
+        for u in solve_body["unassigned_candidates"]
     ]
     explain_res = client.post(
         "/api/v1/allocations/explain",
@@ -1146,10 +1348,16 @@ def test_full_four_endpoint_allocation_workflow(client):
     )
     assert explain_res.status_code == 200, explain_res.text
     explanations_by_cand = {e["candidate_id"]: e for e in explain_res.json()["explanations"]}
-    assert set(explanations_by_cand) == {"cand-backend", "cand-data"}
+    assert set(explanations_by_cand) == {"cand-backend", "cand-data", "cand-overflow"}
     assert explanations_by_cand["cand-backend"]["position_id"] == "pos-backend"
     assert explanations_by_cand["cand-data"]["position_id"] == "pos-data"
+    assert explanations_by_cand["cand-overflow"]["position_id"] is None
+
     backend_evidence = "\n".join(explanations_by_cand["cand-backend"]["supporting_evidence"])
     data_evidence = "\n".join(explanations_by_cand["cand-data"]["supporting_evidence"])
+    overflow_missing = "\n".join(explanations_by_cand["cand-overflow"]["missing_requirements"])
+    assert "Placement set by HR locked override." in explanations_by_cand["cand-backend"]["supporting_evidence"]
+    assert "Placement set by HR locked override." not in explanations_by_cand["cand-data"]["supporting_evidence"]
     assert "Python" in backend_evidence and "FastAPI" in backend_evidence
     assert "SQL" in data_evidence and "Pandas" in data_evidence
+    assert "capacity_full" in overflow_missing
