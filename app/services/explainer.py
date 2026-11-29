@@ -402,6 +402,12 @@ def _read_numeric_setting(
 
 def get_configured_explanation_provider() -> ExplanationProvider | None:
     """Build the optional explanation provider from environment-backed settings."""
+    exp_base_url = getattr(settings, "EXPLANATION_LLM_BASE_URL", None)
+    has_explicit_exp_base_url = bool(
+        exp_base_url.strip()
+        if isinstance(exp_base_url, str)
+        else exp_base_url is not None
+    )
     base_url = _read_optional_str_setting(
         "EXPLANATION_LLM_BASE_URL", "EXTRACTION_LLM_BASE_URL"
     )
@@ -418,11 +424,16 @@ def get_configured_explanation_provider() -> ExplanationProvider | None:
         return None
 
     exp_api_key = getattr(settings, "EXPLANATION_LLM_API_KEY", None)
-    api_key = (
-        exp_api_key
-        if exp_api_key is not None
-        else getattr(settings, "EXTRACTION_LLM_API_KEY", None)
-    )
+    ext_api_key = getattr(settings, "EXTRACTION_LLM_API_KEY", None)
+    # Only allow blank EXPLANATION_LLM_API_KEY="" to suppress EXTRACTION_LLM_API_KEY
+    # when EXPLANATION_LLM_BASE_URL itself is explicitly configured.
+    if has_explicit_exp_base_url:
+        api_key = exp_api_key if exp_api_key is not None else ext_api_key
+    else:
+        exp_api_key_clean = (
+            exp_api_key.strip() if isinstance(exp_api_key, str) else exp_api_key
+        )
+        api_key = exp_api_key if exp_api_key_clean else ext_api_key
     timeout_seconds = float(
         _read_numeric_setting(
             "EXPLANATION_LLM_TIMEOUT_SECONDS", "EXTRACTION_LLM_TIMEOUT_SECONDS"

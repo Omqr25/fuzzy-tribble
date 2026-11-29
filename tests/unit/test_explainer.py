@@ -564,6 +564,96 @@ class TestConfiguredProviderSettings:
         assert override_provider.max_retries == 0
         assert override_provider.retry_backoff_seconds == 0.0
 
+    def test_blank_explanation_api_key_inherits_extraction_key_when_base_url_inherited(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            explainer_module,
+            "settings",
+            SimpleNamespace(
+                EXTRACTION_LLM_BASE_URL="https://ext.example/v1",
+                EXTRACTION_LLM_MODEL="ext-model",
+                EXTRACTION_LLM_API_KEY="ext-key",
+                EXTRACTION_LLM_TIMEOUT_SECONDS=12.0,
+                EXTRACTION_LLM_MAX_RETRIES=2,
+                EXTRACTION_LLM_RETRY_BACKOFF_SECONDS=0.5,
+                EXPLANATION_LLM_BASE_URL="",
+                EXPLANATION_LLM_MODEL="",
+                EXPLANATION_LLM_API_KEY="",
+                EXPLANATION_LLM_TIMEOUT_SECONDS=None,
+                EXPLANATION_LLM_MAX_RETRIES=None,
+                EXPLANATION_LLM_RETRY_BACKOFF_SECONDS=None,
+            ),
+        )
+        inherited = get_configured_explanation_provider()
+        assert isinstance(inherited, OpenAICompatibleExplanationProvider)
+        assert inherited.base_url == "https://ext.example/v1"
+        assert inherited.model == "ext-model"
+        assert inherited.api_key == "ext-key"
+
+        # Whitespace-only base URL and API key also inherit extraction API key.
+        monkeypatch.setattr(
+            explainer_module,
+            "settings",
+            SimpleNamespace(
+                EXTRACTION_LLM_BASE_URL="https://ext.example/v1",
+                EXTRACTION_LLM_MODEL="ext-model",
+                EXTRACTION_LLM_API_KEY="ext-key",
+                EXTRACTION_LLM_TIMEOUT_SECONDS=12.0,
+                EXTRACTION_LLM_MAX_RETRIES=2,
+                EXTRACTION_LLM_RETRY_BACKOFF_SECONDS=0.5,
+                EXPLANATION_LLM_BASE_URL="   ",
+                EXPLANATION_LLM_MODEL="   ",
+                EXPLANATION_LLM_API_KEY="   ",
+                EXPLANATION_LLM_TIMEOUT_SECONDS=None,
+                EXPLANATION_LLM_MAX_RETRIES=None,
+                EXPLANATION_LLM_RETRY_BACKOFF_SECONDS=None,
+            ),
+        )
+        inherited_ws = get_configured_explanation_provider()
+        assert isinstance(inherited_ws, OpenAICompatibleExplanationProvider)
+        assert inherited_ws.api_key == "ext-key"
+
+        # Non-blank EXPLANATION_LLM_API_KEY still overrides when inheriting base URL.
+        monkeypatch.setattr(
+            explainer_module,
+            "settings",
+            SimpleNamespace(
+                EXTRACTION_LLM_BASE_URL="https://ext.example/v1",
+                EXTRACTION_LLM_MODEL="ext-model",
+                EXTRACTION_LLM_API_KEY="ext-key",
+                EXTRACTION_LLM_TIMEOUT_SECONDS=12.0,
+                EXTRACTION_LLM_MAX_RETRIES=2,
+                EXTRACTION_LLM_RETRY_BACKOFF_SECONDS=0.5,
+                EXPLANATION_LLM_BASE_URL="",
+                EXPLANATION_LLM_MODEL="",
+                EXPLANATION_LLM_API_KEY="exp-only-key",
+                EXPLANATION_LLM_TIMEOUT_SECONDS=None,
+                EXPLANATION_LLM_MAX_RETRIES=None,
+                EXPLANATION_LLM_RETRY_BACKOFF_SECONDS=None,
+            ),
+        )
+        explicit_key = get_configured_explanation_provider()
+        assert isinstance(explicit_key, OpenAICompatibleExplanationProvider)
+        assert explicit_key.base_url == "https://ext.example/v1"
+        assert explicit_key.api_key == "exp-only-key"
+
+    def test_env_example_allows_extraction_api_key_inheritance(self, monkeypatch):
+        from app.core.config import Settings
+
+        example_settings = Settings(
+            _env_file=".env.example",
+            EXTRACTION_LLM_BASE_URL="https://ext.example/v1",
+            EXTRACTION_LLM_MODEL="ext-model",
+            EXTRACTION_LLM_API_KEY="ext-key",
+        )
+        monkeypatch.setattr(explainer_module, "settings", example_settings)
+        provider = get_configured_explanation_provider()
+        assert isinstance(provider, OpenAICompatibleExplanationProvider)
+        assert provider.base_url == "https://ext.example/v1"
+        assert provider.model == "ext-model"
+        assert provider.api_key == "ext-key"
+
 
 class TestExplainAllocationsBatch:
     @pytest.mark.anyio
