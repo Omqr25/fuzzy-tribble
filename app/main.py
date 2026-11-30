@@ -14,6 +14,31 @@ from app.core.logging import request_id_ctx, setup_logging
 setup_logging()
 logger = logging.getLogger(__name__)
 
+DEFAULT_DEV_API_KEY = "change-me-in-production"
+MIN_PRODUCTION_API_KEY_LENGTH = 16
+
+
+def validate_runtime_security() -> None:
+    """Refuse startup in production when INTERNAL_API_KEY is missing, default, or weak."""
+    app_env = (settings.APP_ENV or "").strip().lower()
+    if app_env != "production":
+        return
+
+    api_key = (settings.INTERNAL_API_KEY or "").strip()
+    if (
+        not api_key
+        or api_key.lower() == DEFAULT_DEV_API_KEY
+        or len(api_key) < MIN_PRODUCTION_API_KEY_LENGTH
+    ):
+        logger.error(
+            "Startup blocked: invalid INTERNAL_API_KEY configuration for APP_ENV=%r.",
+            app_env,
+        )
+        raise RuntimeError(
+            "Refusing startup in production: INTERNAL_API_KEY must be set to a "
+            f"non-default secret of at least {MIN_PRODUCTION_API_KEY_LENGTH} characters."
+        )
+
 
 async def _load_embedding_model_into_state(app: FastAPI, model_name: str) -> None:
     """Load the embedding model without blocking server startup (/ready stays 503 while booting)."""
@@ -42,6 +67,7 @@ async def _load_embedding_model_into_state(app: FastAPI, model_name: str) -> Non
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_runtime_security()
     app.state.models_loaded = False
     app.state.embedding_model = None
     app.state.embedding_model_version = "none"

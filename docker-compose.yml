@@ -1,0 +1,54 @@
+services:
+  matching-service:
+    # To pre-bake embedding weights into the image for fast startup / air-gapped hosts:
+    #   docker compose build --build-arg PRELOAD_EMBEDDING_MODEL=BAAI/bge-m3
+    build: .
+    env_file: .env
+    environment:
+      HF_HOME: /app/.cache/huggingface
+    volumes:
+      - hf_cache:/app/.cache/huggingface
+    networks:
+      - matching_internal
+    # Do NOT publish public host ports: this microservice is only reachable
+    # inside the dedicated internal Docker network (`matching_internal`).
+    #
+    # Connecting from the host's Laravel application container:
+    #   1. In Laravel's docker-compose.yml, attach the Laravel app/worker services
+    #      to the external `matching_internal` network:
+    #        networks:
+    #          matching_internal:
+    #            external: true
+    #   2. Point Laravel's matching client base URL to:
+    #        http://matching-service:8000
+    #   3. Send the shared secret configured in `.env` (`INTERNAL_API_KEY`) on
+    #      every protected request via the `X-API-Key` HTTP header:
+    #        X-API-Key: <INTERNAL_API_KEY>
+    #      (Health probes `/health` and `/ready` do not require `X-API-Key`.)
+    #
+    # Note: Because `matching_internal` has `internal: true`, outbound internet
+    # access is disabled at runtime. Bake the model at build time (see above) or
+    # seed `hf_cache` before running offline; if runtime Hugging Face downloads
+    # or external LLM APIs are required, attach an egress network as well.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4); s = r.status; r.close(); sys.exit(0 if s == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+
+volumes:
+  hf_cache:
+
+networks:
+  matching_internal:
+    name: matching_internal
+    driver: bridge
+    internal: true

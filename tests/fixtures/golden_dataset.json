@@ -1,0 +1,1616 @@
+{
+  "version": "1.0",
+  "description": "Phase 1 Golden Evaluation Set: 6 Syriatel positions and 24 diverse anonymized CVs (DOCX/PDF, English/Arabic/Bilingual, messy formatting, and intentional edge cases).",
+  "positions": [
+    {
+      "position_id": "pos_backend",
+      "title": "Junior Backend Engineer (Python/FastAPI)",
+      "department": "IT & Digital Platforms",
+      "description": "Build and maintain high-throughput internal microservices, API gateways, and data integration pipelines for Syriatel digital services.",
+      "responsibilities": "Design RESTful APIs using FastAPI and Python, manage PostgreSQL schemas and migrations, containerize services with Docker, and write automated Pytest suites.",
+      "required_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker",
+        "REST APIs"
+      ],
+      "preferred_skills": [
+        "Redis",
+        "Git",
+        "Pytest",
+        "Linux",
+        "Microservices"
+      ],
+      "target_majors": [
+        "Computer Science",
+        "Software Engineering",
+        "Information Technology",
+        "Informatics Engineering",
+        "هندسة معلوماتية"
+      ],
+      "academic_level": "Bachelor's Degree (3rd Year+ or Graduate)",
+      "experience_level": "Internship / Junior (0-2 years)",
+      "min_seats": 2,
+      "max_seats": 4,
+      "constraints": {
+        "allowed_cities": [
+          "Damascus",
+          "Aleppo",
+          "دمشق",
+          "حلب"
+        ],
+        "min_gpa": 75.0,
+        "min_year_of_study": 3,
+        "requires_full_time_commitment": true,
+        "required_majors": [
+          "Computer Science",
+          "Software Engineering",
+          "Information Technology",
+          "Informatics Engineering",
+          "هندسة معلوماتية",
+          "هندسة برمجيات"
+        ],
+        "must_have_keywords": [
+          "Python"
+        ]
+      }
+    },
+    {
+      "position_id": "pos_data",
+      "title": "Data Analytics & BI Intern",
+      "department": "Data & Business Intelligence",
+      "description": "Analyze telecom subscriber usage, churn indicators, and operational KPIs to build interactive BI dashboards and statistical reports.",
+      "responsibilities": "Write analytical SQL queries, clean and transform datasets using Python and Pandas, build executive Power BI dashboards, and deliver statistical insights.",
+      "required_skills": [
+        "SQL",
+        "Pandas",
+        "Power BI",
+        "Python",
+        "Data Analysis"
+      ],
+      "preferred_skills": [
+        "Tableau",
+        "Excel",
+        "Statistics",
+        "ETL",
+        "PostgreSQL"
+      ],
+      "target_majors": [
+        "Computer Science",
+        "Information Technology",
+        "Data Science",
+        "Statistics",
+        "Mathematics",
+        "Business Informatics",
+        "هندسة معلوماتية"
+      ],
+      "academic_level": "Bachelor's Degree (3rd Year+ or Graduate)",
+      "experience_level": "Internship (0-1 year)",
+      "min_seats": 1,
+      "max_seats": 3,
+      "constraints": {
+        "allowed_cities": [
+          "Damascus",
+          "Homs",
+          "Latakia",
+          "دمشق",
+          "حمص",
+          "اللاذقية"
+        ],
+        "min_gpa": 72.0,
+        "min_year_of_study": 3,
+        "requires_full_time_commitment": false,
+        "required_majors": [
+          "Computer Science",
+          "Information Technology",
+          "Data Science",
+          "Statistics",
+          "Mathematics",
+          "Business Informatics",
+          "Informatics Engineering",
+          "هندسة معلوماتية"
+        ],
+        "must_have_keywords": [
+          "SQL"
+        ]
+      }
+    },
+    {
+      "position_id": "pos_telecom",
+      "title": "Telecom & RF Network Engineering Trainee",
+      "department": "Radio Access & Core Networks",
+      "description": "Support radio frequency planning, drive-test KPI analysis, and LTE/5G core network optimization across Syrian governorates.",
+      "responsibilities": "Monitor LTE and 5G cell KPIs, assist in RF coverage optimization and link budgeting, configure Cisco and Huawei routing equipment, and troubleshoot transmission alarms.",
+      "required_skills": [
+        "LTE",
+        "RF Planning",
+        "Telecommunications",
+        "Networking",
+        "Cisco"
+      ],
+      "preferred_skills": [
+        "5G",
+        "Huawei",
+        "Transmission",
+        "MATLAB",
+        "Python"
+      ],
+      "target_majors": [
+        "Telecommunications Engineering",
+        "Communications Engineering",
+        "Electrical Engineering",
+        "Electronic Engineering",
+        "هندسة اتصالات",
+        "هندسة كهربائية"
+      ],
+      "academic_level": "Bachelor's Degree (4th Year+ or Graduate)",
+      "experience_level": "Trainee / Junior (0-2 years)",
+      "min_seats": 2,
+      "max_seats": 4,
+      "constraints": {
+        "allowed_cities": [
+          "Damascus",
+          "Aleppo",
+          "Homs",
+          "Hama",
+          "Latakia",
+          "Tartus",
+          "دمشق",
+          "حلب",
+          "حمص",
+          "حماة",
+          "اللاذقية",
+          "طرطوس"
+        ],
+        "min_gpa": 70.0,
+        "min_year_of_study": 4,
+        "requires_full_time_commitment": true,
+        "required_majors": [
+          "Telecommunications Engineering",
+          "Communications Engineering",
+          "Electrical Engineering",
+          "Electronic Engineering",
+          "هندسة اتصالات",
+          "هندسة الاتصالات",
+          "هندسة كهربائية"
+        ],
+        "must_have_keywords": [
+          "LTE"
+        ]
+      }
+    },
+    {
+      "position_id": "pos_devops",
+      "title": "DevOps & Cloud Infrastructure Engineer",
+      "department": "Cloud & Platform Infrastructure",
+      "description": "Automate container orchestration, infrastructure provisioning, and CI/CD pipelines for mission-critical telecom workloads.",
+      "responsibilities": "Manage Kubernetes clusters and Docker registries, author Terraform infrastructure modules, harden Linux servers, and maintain GitLab CI/CD and Prometheus monitoring.",
+      "required_skills": [
+        "Kubernetes",
+        "Docker",
+        "Terraform",
+        "Linux",
+        "CI/CD"
+      ],
+      "preferred_skills": [
+        "Ansible",
+        "GitLab CI",
+        "Prometheus",
+        "Bash",
+        "Python"
+      ],
+      "target_majors": [
+        "Computer Science",
+        "Software Engineering",
+        "Information Technology",
+        "Informatics Engineering",
+        "Computer Engineering",
+        "هندسة معلوماتية"
+      ],
+      "academic_level": "Bachelor's Degree (4th Year+ or Graduate)",
+      "experience_level": "Junior (1-2 years)",
+      "min_seats": 1,
+      "max_seats": 2,
+      "constraints": {
+        "allowed_cities": [
+          "Damascus",
+          "دمشق"
+        ],
+        "min_gpa": 78.0,
+        "min_year_of_study": 4,
+        "requires_full_time_commitment": true,
+        "required_majors": [
+          "Computer Science",
+          "Software Engineering",
+          "Information Technology",
+          "Informatics Engineering",
+          "Computer Engineering",
+          "هندسة معلوماتية"
+        ],
+        "must_have_keywords": [
+          "Linux",
+          "Docker"
+        ]
+      }
+    },
+    {
+      "position_id": "pos_cybersecurity",
+      "title": "Cybersecurity & SOC Analyst Intern",
+      "department": "Information Security & SOC",
+      "description": "Monitor security events, triage SIEM alerts, perform vulnerability scanning, and assist with incident response across enterprise networks.",
+      "responsibilities": "Investigate SOC alerts in Splunk, inspect packet captures with Wireshark, conduct Nmap vulnerability assessments, and enforce ISO 27001 security controls.",
+      "required_skills": [
+        "SIEM",
+        "Wireshark",
+        "Nmap",
+        "Linux",
+        "Incident Response"
+      ],
+      "preferred_skills": [
+        "Splunk",
+        "ISO 27001",
+        "Python",
+        "Firewall",
+        "Penetration Testing"
+      ],
+      "target_majors": [
+        "Cybersecurity",
+        "Information Security",
+        "Computer Science",
+        "Information Technology",
+        "Network Engineering",
+        "هندسة معلوماتية",
+        "أمن المعلومات"
+      ],
+      "academic_level": "Bachelor's Degree (3rd Year+ or Graduate)",
+      "experience_level": "Internship / Junior (0-1 year)",
+      "min_seats": 1,
+      "max_seats": 3,
+      "constraints": {
+        "allowed_cities": [
+          "Damascus",
+          "Latakia",
+          "Hama",
+          "دمشق",
+          "اللاذقية",
+          "حماة"
+        ],
+        "min_gpa": 75.0,
+        "min_year_of_study": 3,
+        "requires_full_time_commitment": true,
+        "required_majors": [
+          "Cybersecurity",
+          "Information Security",
+          "Computer Science",
+          "Information Technology",
+          "Network Engineering",
+          "Informatics Engineering",
+          "هندسة معلوماتية",
+          "أمن المعلومات"
+        ],
+        "must_have_keywords": [
+          "Linux"
+        ]
+      }
+    },
+    {
+      "position_id": "pos_frontend",
+      "title": "Frontend & Mobile App Developer Intern",
+      "department": "Digital Channels & Customer Apps",
+      "description": "Develop responsive web portals and cross-platform mobile applications for Syriatel digital self-care customers.",
+      "responsibilities": "Build interactive web interfaces with React and TypeScript, develop cross-platform mobile features using Flutter and Dart, integrate REST APIs, and write UI tests.",
+      "required_skills": [
+        "React",
+        "TypeScript",
+        "Flutter",
+        "REST APIs",
+        "Git"
+      ],
+      "preferred_skills": [
+        "Dart",
+        "Next.js",
+        "Tailwind CSS",
+        "Playwright",
+        "Node.js"
+      ],
+      "target_majors": [
+        "Computer Science",
+        "Software Engineering",
+        "Information Technology",
+        "Informatics Engineering",
+        "Multimedia Engineering"
+      ],
+      "academic_level": "Bachelor's Degree (2nd Year+ or Graduate)",
+      "experience_level": "Internship (0-1 year)",
+      "min_seats": 1,
+      "max_seats": 3,
+      "constraints": {
+        "allowed_cities": [
+          "Damascus",
+          "Aleppo",
+          "Latakia",
+          "Homs",
+          "Hama",
+          "دمشق",
+          "حلب",
+          "اللاذقية",
+          "حمص",
+          "حماة"
+        ],
+        "min_gpa": 68.0,
+        "min_year_of_study": 2,
+        "requires_full_time_commitment": false,
+        "required_majors": [],
+        "must_have_keywords": []
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "cv_file": "cvs/cv_01_backend_en.docx",
+      "metadata": {
+        "candidate_id": "cand_01",
+        "city": "Damascus",
+        "gpa": 86.5,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Information Technology",
+        "major": "Computer Science",
+        "technical_skills": [
+          "Python",
+          "FastAPI",
+          "PostgreSQL",
+          "Docker",
+          "REST APIs"
+        ],
+        "additional_info": "Built scalable backend APIs with FastAPI, PostgreSQL, and Redis."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "SQL",
+        "Docker",
+        "REST APIs",
+        "ASP.NET",
+        "Socket.io"
+      ],
+      "pii_secrets": [
+        "ahmad.mansour99@example.sy",
+        "+963 944 123 456",
+        "https://github.com/ahmad-be",
+        "01020304051"
+      ],
+      "preserved_tech_tokens": [
+        "ASP.NET",
+        "Socket.io"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_backend",
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_backend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_backend",
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "backend"
+    },
+    {
+      "cv_file": "cvs/cv_02_backend_bilingual.pdf",
+      "metadata": {
+        "candidate_id": "cand_02",
+        "city": "دمشق",
+        "gpa": 84.0,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "تقنية المعلومات",
+        "major": "هندسه معلوماتيه",
+        "technical_skills": [
+          "Python",
+          "FastAPI",
+          "PostgreSQL",
+          "Docker",
+          "Node.js"
+        ],
+        "additional_info": "تطوير الواجهات الخلفية وخدمات REST APIs في دمشق."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker",
+        "Node.js",
+        "Socket.io",
+        "C++",
+        "REST APIs"
+      ],
+      "pii_secrets": [
+        "sara.khoury@mail.test",
+        "0944 654321",
+        "www.sarakhoury.sy",
+        "02030405062"
+      ],
+      "preserved_tech_tokens": [
+        "Node.js",
+        "Socket.io",
+        "C++"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_backend",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_backend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_backend",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "backend"
+    },
+    {
+      "cv_file": "cvs/cv_03_backend_messy_table.docx",
+      "metadata": {
+        "candidate_id": "cand_03",
+        "city": "Damascus",
+        "gpa": 88.0,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Computing",
+        "major": "Software Engineering",
+        "technical_skills": [
+          "Python",
+          "FastAPI",
+          "PostgreSQL",
+          "Docker",
+          "Microservices"
+        ],
+        "additional_info": "Backend microservices and API gateway engineer."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker",
+        "REST APIs",
+        "Microservices",
+        "Redis",
+        "Pytest",
+        "ASP.NET"
+      ],
+      "pii_secrets": [
+        "tarek.nasser@example.org",
+        "(011) 2345678",
+        "tarek.github.io",
+        "03040506073"
+      ],
+      "preserved_tech_tokens": [
+        "ASP.NET"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_backend",
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_backend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_backend",
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "backend"
+    },
+    {
+      "cv_file": "cvs/cv_04_data_en.pdf",
+      "metadata": {
+        "candidate_id": "cand_04",
+        "city": "Damascus",
+        "gpa": 89.2,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Analytics",
+        "major": "Data Science",
+        "technical_skills": [
+          "SQL",
+          "Pandas",
+          "Power BI",
+          "Python",
+          "Data Analysis"
+        ],
+        "additional_info": "Focused on BI dashboards, churn analysis, and ETL."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SQL",
+        "Pandas",
+        "Power BI",
+        "Python",
+        "Data Analysis",
+        "Tableau",
+        "Excel",
+        "Statistics",
+        "ETL"
+      ],
+      "pii_secrets": [
+        "maya.salem@example.sy",
+        "+963 933 221 100",
+        "https://mayasalem.example.sy",
+        "04050607084"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_data"
+      ],
+      "expected_top3_position_ids": [
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "data"
+    },
+    {
+      "cv_file": "cvs/cv_05_data_ar.docx",
+      "metadata": {
+        "candidate_id": "cand_05",
+        "city": "اللاذقيه",
+        "gpa": 82.0,
+        "year_of_study": 4,
+        "full_time_commitment": false,
+        "program": "BSc",
+        "field": "نظم المعلومات",
+        "major": "هندسه معلوماتيه",
+        "technical_skills": [
+          "SQL",
+          "Pandas",
+          "Power BI",
+          "Python"
+        ],
+        "additional_info": "متاح بدوام جزئي في اللاذقية لتحليل البيانات وبناء التقارير."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SQL",
+        "Pandas",
+        "Power BI",
+        "Python",
+        "تحليل البيانات",
+        "الإحصاء",
+        "Excel",
+        "Tableau"
+      ],
+      "pii_secrets": [
+        "rami.assaad@mail.test",
+        "0944-778899",
+        "www.rami-data.sy",
+        "05060708095"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_data"
+      ],
+      "expected_top3_position_ids": [
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "data"
+    },
+    {
+      "cv_file": "cvs/cv_06_data_bilingual.pdf",
+      "metadata": {
+        "candidate_id": "cand_06",
+        "city": "حمص",
+        "gpa": 85.5,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Applied Sciences",
+        "major": "Statistics",
+        "technical_skills": [
+          "SQL",
+          "Power BI",
+          "Pandas",
+          "Tableau",
+          "Data Analysis"
+        ],
+        "additional_info": "Applied statistics and BI reporting specialist."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SQL",
+        "Power BI",
+        "Pandas",
+        "Python",
+        "PostgreSQL",
+        "Tableau",
+        "Data Analysis",
+        "ETL",
+        "Statistics"
+      ],
+      "pii_secrets": [
+        "nour.khatib@example.sy",
+        "00963 944 887 766",
+        "https://nourbi.example.com",
+        "06070809106"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_data"
+      ],
+      "expected_top3_position_ids": [
+        "pos_data",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "data"
+    },
+    {
+      "cv_file": "cvs/cv_07_telecom_en.docx",
+      "metadata": {
+        "candidate_id": "cand_07",
+        "city": "Damascus",
+        "gpa": 87.0,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Telecom",
+        "major": "Telecommunications Engineering",
+        "technical_skills": [
+          "LTE",
+          "RF Planning",
+          "5G",
+          "Telecommunications",
+          "Cisco"
+        ],
+        "additional_info": "Drive-test optimization, Huawei transmission, and Cisco networking."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "LTE",
+        "RF Planning",
+        "5G",
+        "Telecommunications",
+        "Networking",
+        "Cisco",
+        "Huawei",
+        "Transmission",
+        "MATLAB"
+      ],
+      "pii_secrets": [
+        "omar.farouk@example.sy",
+        "+963 955 112 233",
+        "https://github.com/omar-rf",
+        "07080910117"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_telecom",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_telecom"
+      ],
+      "expected_top3_position_ids": [
+        "pos_telecom",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "telecom"
+    },
+    {
+      "cv_file": "cvs/cv_08_telecom_ar.pdf",
+      "metadata": {
+        "candidate_id": "cand_08",
+        "city": "حماه",
+        "gpa": 80.5,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "اتصالات",
+        "major": "هندسة الاتصالات",
+        "technical_skills": [
+          "LTE",
+          "RF Planning",
+          "Huawei",
+          "Cisco"
+        ],
+        "additional_info": "تخطيط الشبكات الخليوية والتراسل اللاسلكي في حماه."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "LTE",
+        "RF Planning",
+        "5G",
+        "Telecommunications",
+        "Networking",
+        "Cisco",
+        "Huawei",
+        "Transmission"
+      ],
+      "pii_secrets": [
+        "khaled.zeno@mail.test",
+        "0933 445566",
+        "khaledrf.example.com",
+        "08091011128"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_telecom",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_telecom"
+      ],
+      "expected_top3_position_ids": [
+        "pos_telecom",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "telecom"
+    },
+    {
+      "cv_file": "cvs/cv_09_telecom_bilingual.docx",
+      "metadata": {
+        "candidate_id": "cand_09",
+        "city": "Aleppo",
+        "gpa": 83.0,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Telecom",
+        "major": "Communications Engineering",
+        "technical_skills": [
+          "LTE",
+          "RF Planning",
+          "Cisco",
+          "Transmission",
+          "Networking"
+        ],
+        "additional_info": "Radio access, transmission, and core networking."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "LTE",
+        "RF Planning",
+        "Telecommunications",
+        "Networking",
+        "Cisco",
+        "5G",
+        "Transmission",
+        "MATLAB",
+        "Python"
+      ],
+      "pii_secrets": [
+        "zeina.barakat@example.sy",
+        "+963 944 334455",
+        "www.zeina-telecom.sy",
+        "09101112139"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_telecom",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_telecom"
+      ],
+      "expected_top3_position_ids": [
+        "pos_telecom",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "telecom"
+    },
+    {
+      "cv_file": "cvs/cv_10_devops_en.pdf",
+      "metadata": {
+        "candidate_id": "cand_10",
+        "city": "Damascus",
+        "gpa": 86.0,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Systems",
+        "major": "Computer Engineering",
+        "technical_skills": [
+          "Kubernetes",
+          "Docker",
+          "Terraform",
+          "Linux",
+          "CI/CD"
+        ],
+        "additional_info": "Container orchestration, IaC with Terraform, and GitLab CI/CD."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Kubernetes",
+        "Docker",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "Ansible",
+        "GitLab CI",
+        "Prometheus",
+        "Bash",
+        "Python",
+        "Draw.io"
+      ],
+      "pii_secrets": [
+        "yazan.sabbagh@example.sy",
+        "+963 944 998 877",
+        "https://yazanops.io",
+        "10111213140"
+      ],
+      "preserved_tech_tokens": [
+        "Draw.io"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_devops"
+      ],
+      "expected_top3_position_ids": [
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "devops"
+    },
+    {
+      "cv_file": "cvs/cv_11_devops_bilingual.docx",
+      "metadata": {
+        "candidate_id": "cand_11",
+        "city": "دمشق",
+        "gpa": 84.5,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "IT",
+        "major": "هندسة معلوماتية",
+        "technical_skills": [
+          "Kubernetes",
+          "Docker",
+          "Terraform",
+          "Linux",
+          "CI/CD"
+        ],
+        "additional_info": "Linux hardening, Kubernetes orchestration, and Terraform automation."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Kubernetes",
+        "Docker",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "Ansible",
+        "GitLab CI",
+        "Prometheus",
+        "Bash",
+        "Python",
+        "Swagger.io"
+      ],
+      "pii_secrets": [
+        "hala.ismail@mail.test",
+        "0966 112233",
+        "https://gitlab.com/hala-devops",
+        "11121314151"
+      ],
+      "preserved_tech_tokens": [
+        "Swagger.io"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_backend",
+        "pos_devops",
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_devops"
+      ],
+      "expected_top3_position_ids": [
+        "pos_devops",
+        "pos_backend",
+        "pos_cybersecurity"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "devops"
+    },
+    {
+      "cv_file": "cvs/cv_12_cyber_en.pdf",
+      "metadata": {
+        "candidate_id": "cand_12",
+        "city": "Damascus",
+        "gpa": 87.5,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Security",
+        "major": "Cybersecurity",
+        "technical_skills": [
+          "SIEM",
+          "Wireshark",
+          "Nmap",
+          "Linux",
+          "Incident Response"
+        ],
+        "additional_info": "SOC tier-1 triage, packet analysis, and vulnerability scanning."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SIEM",
+        "Wireshark",
+        "Nmap",
+        "Linux",
+        "Incident Response",
+        "Splunk",
+        "ISO 27001",
+        "Firewall",
+        "Penetration Testing",
+        "Python"
+      ],
+      "pii_secrets": [
+        "reem.hariri@example.sy",
+        "+963 944 667 788",
+        "https://reemsec.example.com",
+        "12131415162"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_cybersecurity"
+      ],
+      "expected_top3_position_ids": [
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "cybersecurity"
+    },
+    {
+      "cv_file": "cvs/cv_13_cyber_ar.docx",
+      "metadata": {
+        "candidate_id": "cand_13",
+        "city": "اللاذقيه",
+        "gpa": 83.5,
+        "year_of_study": 3,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "أمن سيبراني",
+        "major": "أمن المعلومات",
+        "technical_skills": [
+          "SIEM",
+          "Wireshark",
+          "Nmap",
+          "Linux",
+          "Splunk"
+        ],
+        "additional_info": "مراقبة الشبكات والاستجابة للحوادث الأمنية في اللاذقية."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SIEM",
+        "Wireshark",
+        "Nmap",
+        "Linux",
+        "Incident Response",
+        "Splunk",
+        "ISO 27001",
+        "Firewall"
+      ],
+      "pii_secrets": [
+        "fadi.youssef@mail.test",
+        "0944 554433",
+        "fadi-soc.example.org",
+        "13141516173"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_cybersecurity"
+      ],
+      "expected_top3_position_ids": [
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "cybersecurity"
+    },
+    {
+      "cv_file": "cvs/cv_14_cyber_bilingual.pdf",
+      "metadata": {
+        "candidate_id": "cand_14",
+        "city": "حماة",
+        "gpa": 85.0,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Cybersecurity",
+        "major": "Information Security",
+        "technical_skills": [
+          "SIEM",
+          "Wireshark",
+          "Nmap",
+          "Linux",
+          "Incident Response"
+        ],
+        "additional_info": "Vulnerability assessment, penetration testing, and SOC triage."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SIEM",
+        "Wireshark",
+        "Nmap",
+        "Linux",
+        "Incident Response",
+        "Splunk",
+        "ISO 27001",
+        "Penetration Testing",
+        "Python",
+        "Firewall"
+      ],
+      "pii_secrets": [
+        "mona.alali@example.sy",
+        "+963 933 778899",
+        "www.monasec.sy",
+        "14151617184"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_cybersecurity"
+      ],
+      "expected_top3_position_ids": [
+        "pos_cybersecurity",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "cybersecurity"
+    },
+    {
+      "cv_file": "cvs/cv_15_frontend_en.docx",
+      "metadata": {
+        "candidate_id": "cand_15",
+        "city": "Damascus",
+        "gpa": 82.5,
+        "year_of_study": 3,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Digital Media",
+        "major": "Multimedia Engineering",
+        "technical_skills": [
+          "React",
+          "TypeScript",
+          "Flutter",
+          "Dart",
+          "REST APIs",
+          "Git"
+        ],
+        "additional_info": "Web and mobile UI engineering with React, Next.js, and Flutter."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "React",
+        "React.js",
+        "TypeScript",
+        "Flutter",
+        "Flutter.dev",
+        "Dart",
+        "REST APIs",
+        "Git",
+        "Next.js",
+        "Tailwind CSS",
+        "Node.js",
+        "Socket.io",
+        "Playwright"
+      ],
+      "pii_secrets": [
+        "layla.deeb@example.sy",
+        "+963 944 210 987",
+        "https://layla-ui.example.com",
+        "socket.io/users/layla",
+        "15161718195"
+      ],
+      "preserved_tech_tokens": [
+        "React.js",
+        "Flutter.dev",
+        "Node.js",
+        "Socket.io"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "frontend"
+    },
+    {
+      "cv_file": "cvs/cv_16_mobile_bilingual.pdf",
+      "metadata": {
+        "candidate_id": "cand_16",
+        "city": "Latakia",
+        "gpa": 79.5,
+        "year_of_study": 3,
+        "full_time_commitment": false,
+        "program": "BSc",
+        "field": "CS",
+        "major": "Computer Science",
+        "technical_skills": [
+          "Flutter",
+          "Dart",
+          "React",
+          "TypeScript",
+          "REST APIs",
+          "Git"
+        ],
+        "additional_info": "Part-time mobile and frontend app developer in Latakia."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Flutter",
+        "Dart",
+        "React",
+        "TypeScript",
+        "REST APIs",
+        "Git",
+        "Tailwind CSS",
+        "Node.js",
+        "Flutter.dev",
+        "React.js"
+      ],
+      "pii_secrets": [
+        "karim.shaaban@mail.test",
+        "0944 112244",
+        "karimapps.github.io",
+        "16171819206"
+      ],
+      "preserved_tech_tokens": [
+        "Node.js",
+        "Flutter.dev",
+        "React.js"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "frontend"
+    },
+    {
+      "cv_file": "cvs/cv_17_qa_automation_en.docx",
+      "metadata": {
+        "candidate_id": "cand_17",
+        "city": "Damascus",
+        "gpa": 83.0,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Software",
+        "major": "Software Engineering",
+        "technical_skills": [
+          "Pytest",
+          "Playwright",
+          "Selenium",
+          "Python",
+          "Docker",
+          "Linux"
+        ],
+        "additional_info": "QA test automation across API, UI, and CI/CD pipelines."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Pytest",
+        "Playwright",
+        "Selenium",
+        "Python",
+        "Postman",
+        "CI/CD",
+        "Git",
+        "Docker",
+        "Linux",
+        "REST APIs",
+        "Playwright.io",
+        "ASP.NET"
+      ],
+      "pii_secrets": [
+        "dana.hamza@example.sy",
+        "+963 944 889 900",
+        "https://dana-qa.example.org",
+        "17181920217"
+      ],
+      "preserved_tech_tokens": [
+        "Playwright.io",
+        "ASP.NET"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_backend",
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_backend",
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_backend",
+        "pos_devops",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "qa"
+    },
+    {
+      "cv_file": "cvs/cv_18_ineligible_city_en.pdf",
+      "metadata": {
+        "candidate_id": "cand_18",
+        "city": "Tartus",
+        "gpa": 91.0,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "CS",
+        "major": "Computer Science",
+        "technical_skills": [
+          "Python",
+          "FastAPI",
+          "PostgreSQL",
+          "Docker",
+          "Kubernetes",
+          "Linux"
+        ],
+        "additional_info": "Strong backend and cloud developer based in Tartus."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "SQL",
+        "Docker",
+        "Kubernetes",
+        "Linux",
+        "CI/CD",
+        "REST APIs"
+      ],
+      "pii_secrets": [
+        "wael.tartusi@example.sy",
+        "0944 332211",
+        "https://waeldev.example.com",
+        "18192021228"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [],
+      "expected_top1_position_ids": [],
+      "expected_top3_position_ids": [],
+      "expected_unassigned_reason": "all_ineligible",
+      "domain_tag": "backend"
+    },
+    {
+      "cv_file": "cvs/cv_19_ineligible_gpa_ar.docx",
+      "metadata": {
+        "candidate_id": "cand_19",
+        "city": "دمشق",
+        "gpa": 64.5,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "IT",
+        "major": "هندسه معلوماتيه",
+        "technical_skills": [
+          "SQL",
+          "Pandas",
+          "Power BI",
+          "Python",
+          "Data Analysis"
+        ],
+        "additional_info": "قوي في تحليل البيانات ولكن المعدل الجامعي أقل من الحد الأدنى."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "SQL",
+        "Pandas",
+        "Power BI",
+        "Python",
+        "Tableau",
+        "Data Analysis",
+        "Statistics",
+        "ETL",
+        "Excel"
+      ],
+      "pii_secrets": [
+        "hasan.merhi@mail.test",
+        "+963 933 665 544",
+        "www.hasan-bi.sy",
+        "19202122239"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [],
+      "expected_top1_position_ids": [],
+      "expected_top3_position_ids": [],
+      "expected_unassigned_reason": "all_ineligible",
+      "domain_tag": "data"
+    },
+    {
+      "cv_file": "cvs/cv_20_ineligible_year_parttime_en.pdf",
+      "metadata": {
+        "candidate_id": "cand_20",
+        "city": "Damascus",
+        "gpa": 88.0,
+        "year_of_study": 1,
+        "full_time_commitment": false,
+        "program": "BSc",
+        "field": "CS",
+        "major": "Computer Science",
+        "technical_skills": [
+          "Docker",
+          "Kubernetes",
+          "Terraform",
+          "Linux",
+          "CI/CD"
+        ],
+        "additional_info": "First-year student available part-time only."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Docker",
+        "Kubernetes",
+        "Terraform",
+        "Linux",
+        "CI/CD",
+        "Python",
+        "Bash",
+        "Ansible",
+        "Prometheus"
+      ],
+      "pii_secrets": [
+        "ziad.kanaan@example.sy",
+        "0955 778800",
+        "https://ziadcloud.example.io",
+        "20212223240"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [],
+      "expected_top1_position_ids": [],
+      "expected_top3_position_ids": [],
+      "expected_unassigned_reason": "all_ineligible",
+      "domain_tag": "devops"
+    },
+    {
+      "cv_file": "cvs/cv_21_ineligible_major_keywords_en.docx",
+      "metadata": {
+        "candidate_id": "cand_21",
+        "city": "Damascus",
+        "gpa": 86.0,
+        "year_of_study": 5,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "Engineering",
+        "major": "Civil Engineering",
+        "technical_skills": [
+          "React",
+          "TypeScript",
+          "Node.js",
+          "REST APIs",
+          "Git",
+          "ASP.NET",
+          "C++"
+        ],
+        "additional_info": "Self-taught React and .NET engineer from Civil Engineering background."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "React",
+        "React.js",
+        "TypeScript",
+        "Node.js",
+        "REST APIs",
+        "Git",
+        "ASP.NET",
+        "VB.NET",
+        "ML.NET",
+        "C++",
+        "C#",
+        "Socket.io",
+        "Next.js"
+      ],
+      "pii_secrets": [
+        "bassel.awad@example.sy",
+        "+963 944 102 030",
+        "https://bassel.dev.sy",
+        "21222324251"
+      ],
+      "preserved_tech_tokens": [
+        "React.js",
+        "Node.js",
+        "ASP.NET",
+        "VB.NET",
+        "ML.NET",
+        "C++",
+        "Socket.io"
+      ],
+      "expected_eligible_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "frontend"
+    },
+    {
+      "cv_file": "cvs/cv_22_low_completeness_en.docx",
+      "metadata": {
+        "candidate_id": "cand_22",
+        "city": "Damascus",
+        "gpa": 81.0,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BSc",
+        "field": "IT",
+        "major": "Computer Science",
+        "technical_skills": [
+          "Python",
+          "FastAPI",
+          "PostgreSQL",
+          "Docker"
+        ],
+        "additional_info": "Minimal CV missing experience, education, and projects sections."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker",
+        "REST APIs",
+        "Redis",
+        "Git",
+        "Pytest"
+      ],
+      "pii_secrets": [
+        "maya.short@example.sy",
+        "0944 909090",
+        "22232425262"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_backend",
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [
+        "pos_backend"
+      ],
+      "expected_top3_position_ids": [
+        "pos_backend",
+        "pos_frontend"
+      ],
+      "expected_unassigned_reason": null,
+      "domain_tag": "backend"
+    },
+    {
+      "cv_file": "cvs/cv_23_below_threshold_ar.pdf",
+      "metadata": {
+        "candidate_id": "cand_23",
+        "city": "Damascus",
+        "gpa": 79.0,
+        "year_of_study": 4,
+        "full_time_commitment": true,
+        "program": "BA",
+        "field": "Arts",
+        "major": "Fine Arts",
+        "technical_skills": [
+          "Print Layout",
+          "Typography",
+          "Event Coordination",
+          "Book Binding"
+        ],
+        "additional_info": "Traditional print production and cultural event coordination."
+      },
+      "expected_extraction_status": "completed",
+      "expected_skills": [
+        "التصميم الطباعي",
+        "تنسيق الكتب والمجلات",
+        "الخط العربي",
+        "الإخراج الصحفي",
+        "تنظيم الفعاليات الثقافية"
+      ],
+      "pii_secrets": [
+        "salma.haddad@example.sy",
+        "0944 717171",
+        "https://salmaprint.example.com",
+        "23242526273"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [
+        "pos_frontend"
+      ],
+      "expected_top1_position_ids": [],
+      "expected_top3_position_ids": [],
+      "expected_unassigned_reason": "below_threshold",
+      "domain_tag": "unrelated"
+    },
+    {
+      "cv_file": "cvs/cv_24_needs_ocr_scanned.pdf",
+      "metadata": {
+        "candidate_id": "cand_24",
+        "city": null,
+        "gpa": null,
+        "year_of_study": null,
+        "full_time_commitment": true,
+        "program": "",
+        "field": "",
+        "major": "",
+        "technical_skills": [],
+        "additional_info": ""
+      },
+      "expected_extraction_status": "needs_ocr",
+      "expected_skills": [],
+      "pii_secrets": [
+        "scan.only@example.sy",
+        "0944 000111",
+        "24252627283"
+      ],
+      "preserved_tech_tokens": [],
+      "expected_eligible_position_ids": [],
+      "expected_top1_position_ids": [],
+      "expected_top3_position_ids": [],
+      "expected_unassigned_reason": "all_ineligible",
+      "domain_tag": "needs_ocr"
+    }
+  ]
+}
