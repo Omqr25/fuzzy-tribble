@@ -58,52 +58,10 @@ from app.services.scorer import (
     score_pairs,
 )
 from app.services.solver import solve_allocations
-from app.services.text_matching import (
-    compile_phrase_pattern,
-    contains_phrase,
-    normalize_text,
-)
+from tests.conftest import CONCEPT_GROUPS, offline_concept_encode
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures"
 GOLDEN_DATASET_PATH = FIXTURES_DIR / "golden_dataset.json"
-
-# Canonical concept buckets used by the offline deterministic domain embedder so
-# Golden Evaluation Set tests verify semantic + lexical ranking without network.
-_CONCEPT_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("python", "fastapi", "postgresql", "redis", "pytest", "microservices", "rest apis", "backend", "django", "asp.net", "node.js", "socket.io", "واجهات برمجية", "الواجهات البرمجية", "خلفية", "الخلفية"),
-    ("sql", "pandas", "power bi", "tableau", "data analysis", "etl", "statistics", "excel", "data science", "business informatics", "تحليل البيانات", "الاحصاء", "الاحصاء التطبيقي", "ذكاء الاعمال"),
-    ("lte", "5g", "rf planning", "telecommunications", "telecommunications engineering", "communications engineering", "electrical engineering", "cisco", "huawei", "transmission", "matlab", "networking", "هندسة الاتصالات", "هندسة اتصالات", "اتصالات", "الشبكات الخليوية", "التراسل"),
-    ("kubernetes", "docker", "terraform", "linux", "ci/cd", "ansible", "gitlab ci", "prometheus", "bash", "computer engineering", "البنية التحتية", "السحابية"),
-    ("siem", "wireshark", "nmap", "incident response", "splunk", "iso 27001", "firewall", "penetration testing", "cybersecurity", "information security", "network engineering", "امن المعلومات", "امن الشبكات", "امن سيبراني"),
-    ("react", "typescript", "flutter", "dart", "next.js", "tailwind css", "playwright", "selenium", "multimedia engineering", "mobile", "frontend", "تطبيقات الموبايل", "الموبايل"),
-    ("computer science", "software engineering", "information technology", "informatics engineering", "هندسة معلوماتية", "هندسه معلوماتيه", "هندسة برمجيات", "bsc", "bachelor", "بكالوريوس"),
-    ("print layout", "typography", "fine arts", "event coordination", "book binding", "التصميم الطباعي", "الفنون الجميلة", "مطبعة", "الفعاليات الثقافية"),
-)
-_CONCEPT_PATTERNS: tuple[tuple[tuple[str, object], ...], ...] = tuple(
-    tuple((term, compile_phrase_pattern(normalize_text(term))) for term in group)
-    for group in _CONCEPT_GROUPS
-)
-
-
-def _domain_concept_vector(text: str) -> list[float]:
-    """Build a deterministic L2-normalized vector over domain concept buckets."""
-    norm_text = normalize_text(text)
-    if not norm_text:
-        return [0.0] * len(_CONCEPT_PATTERNS)
-
-    vec = np.zeros(len(_CONCEPT_PATTERNS), dtype=np.float64)
-    for idx, term_patterns in enumerate(_CONCEPT_PATTERNS):
-        hits = sum(
-            1
-            for term, pattern in term_patterns
-            if contains_phrase(norm_text, pattern, normalize_text(term))
-        )
-        vec[idx] = float(hits)
-
-    norm = float(np.linalg.norm(vec))
-    if norm == 0.0:
-        return [0.0] * len(_CONCEPT_PATTERNS)
-    return (vec / norm).tolist()
 
 
 def _load_golden_dataset() -> dict:
@@ -310,6 +268,18 @@ class TestGoldenEvaluationSet:
             statuses.add(entry["expected_extraction_status"])
             unassigned_reasons.add(entry["expected_unassigned_reason"])
 
+            eligible_set = set(entry["expected_eligible_position_ids"])
+            top1_list = entry["expected_top1_position_ids"]
+            top3_list = entry["expected_top3_position_ids"]
+            if top1_list:
+                assert set(top1_list).issubset(eligible_set)
+                assert 1 <= len(top3_list) <= 3
+                assert set(top3_list).issubset(eligible_set)
+                assert set(top1_list).issubset(set(top3_list))
+            else:
+                assert top3_list == []
+                assert entry["expected_unassigned_reason"] is not None
+
         assert len(set(cand_ids)) == 24
         assert extensions[".docx"] >= 10
         assert extensions[".pdf"] >= 10
@@ -405,12 +375,13 @@ class TestGoldenEvaluationSet:
                     max_seats=pos["max_seats"],
                     constraints=PositionConstraints(**pos["constraints"]),
                     vectors=FacetedVectors(
-                        skills=_domain_concept_vector(compose_position_skills_text(embed_req)),
-                        academic=_domain_concept_vector(compose_position_academic_text(embed_req)),
-                        practical=_domain_concept_vector(compose_position_practical_text(embed_req)),
+                        skills=offline_concept_encode(compose_position_skills_text(embed_req)),
+                        academic=offline_concept_encode(compose_position_academic_text(embed_req)),
+                        practical=offline_concept_encode(compose_position_practical_text(embed_req)),
                     ),
                 )
             )
+        assert len(positions[0].vectors.skills) == len(CONCEPT_GROUPS)
 
         candidates: list[CandidateForAllocation] = []
         for entry in dataset["candidates"]:
@@ -429,9 +400,9 @@ class TestGoldenEvaluationSet:
                     metadata=meta,
                     parsed_cv=parsed_cv,
                     vectors=FacetedVectors(
-                        skills=_domain_concept_vector(compose_candidate_skills_text(meta, parsed_cv)),
-                        academic=_domain_concept_vector(compose_candidate_academic_text(meta, parsed_cv)),
-                        practical=_domain_concept_vector(compose_candidate_practical_text(meta, parsed_cv)),
+                        skills=offline_concept_encode(compose_candidate_skills_text(meta, parsed_cv)),
+                        academic=offline_concept_encode(compose_candidate_academic_text(meta, parsed_cv)),
+                        practical=offline_concept_encode(compose_candidate_practical_text(meta, parsed_cv)),
                     ),
                 )
             )
@@ -477,8 +448,8 @@ class TestGoldenEvaluationSet:
                 assert ranked_eligible
                 assert ranked_eligible[0][1] in entry["expected_top1_position_ids"]
                 assert ranked_eligible[0][0] >= 0.45
-                top3_ids = {pid for _, pid in ranked_eligible[:3]}
-                assert top3_ids & set(entry["expected_top3_position_ids"])
+                top3_ids = {pid for score, pid in ranked_eligible[:3] if score >= 0.45}
+                assert top3_ids & set(entry["expected_top1_position_ids"])
             elif entry["expected_unassigned_reason"] == "below_threshold":
                 assert ranked_eligible
                 assert all(score < 0.45 for score, _ in ranked_eligible)

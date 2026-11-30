@@ -9,8 +9,14 @@ WORKDIR /app
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
+# Install CPU-only PyTorch by default to avoid 3-4 GB CUDA/nvidia-* wheels on CPU hosts.
+# Pass --build-arg TORCH_INDEX_URL="" to install standard PyPI PyTorch (with CUDA) on GPU hosts.
+ARG TORCH_INDEX_URL="https://download.pytorch.org/whl/cpu"
 COPY pyproject.toml .
 RUN pip install --no-cache-dir --upgrade pip \
+    && if [ -n "${TORCH_INDEX_URL}" ]; then \
+        pip install --no-cache-dir --index-url "${TORCH_INDEX_URL}" torch; \
+    fi \
     && pip install --no-cache-dir .
 
 # Optional model baking: pass --build-arg PRELOAD_EMBEDDING_MODEL=BAAI/bge-m3

@@ -398,8 +398,7 @@
       ],
       "expected_top3_position_ids": [
         "pos_backend",
-        "pos_data",
-        "pos_frontend"
+        "pos_data"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "backend"
@@ -454,8 +453,7 @@
         "pos_backend"
       ],
       "expected_top3_position_ids": [
-        "pos_backend",
-        "pos_frontend"
+        "pos_backend"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "backend"
@@ -511,8 +509,7 @@
       ],
       "expected_top3_position_ids": [
         "pos_backend",
-        "pos_devops",
-        "pos_frontend"
+        "pos_devops"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "backend"
@@ -564,8 +561,7 @@
         "pos_data"
       ],
       "expected_top3_position_ids": [
-        "pos_data",
-        "pos_frontend"
+        "pos_data"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "data"
@@ -615,8 +611,7 @@
         "pos_data"
       ],
       "expected_top3_position_ids": [
-        "pos_data",
-        "pos_frontend"
+        "pos_data"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "data"
@@ -668,8 +663,7 @@
         "pos_data"
       ],
       "expected_top3_position_ids": [
-        "pos_data",
-        "pos_frontend"
+        "pos_data"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "data"
@@ -721,8 +715,7 @@
         "pos_telecom"
       ],
       "expected_top3_position_ids": [
-        "pos_telecom",
-        "pos_frontend"
+        "pos_telecom"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "telecom"
@@ -772,8 +765,7 @@
         "pos_telecom"
       ],
       "expected_top3_position_ids": [
-        "pos_telecom",
-        "pos_frontend"
+        "pos_telecom"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "telecom"
@@ -825,8 +817,7 @@
         "pos_telecom"
       ],
       "expected_top3_position_ids": [
-        "pos_telecom",
-        "pos_frontend"
+        "pos_telecom"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "telecom"
@@ -882,8 +873,7 @@
         "pos_devops"
       ],
       "expected_top3_position_ids": [
-        "pos_devops",
-        "pos_frontend"
+        "pos_devops"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "devops"
@@ -996,8 +986,7 @@
         "pos_cybersecurity"
       ],
       "expected_top3_position_ids": [
-        "pos_cybersecurity",
-        "pos_frontend"
+        "pos_cybersecurity"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "cybersecurity"
@@ -1048,8 +1037,7 @@
         "pos_cybersecurity"
       ],
       "expected_top3_position_ids": [
-        "pos_cybersecurity",
-        "pos_frontend"
+        "pos_cybersecurity"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "cybersecurity"
@@ -1102,8 +1090,7 @@
         "pos_cybersecurity"
       ],
       "expected_top3_position_ids": [
-        "pos_cybersecurity",
-        "pos_frontend"
+        "pos_cybersecurity"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "cybersecurity"
@@ -1536,8 +1523,7 @@
         "pos_backend"
       ],
       "expected_top3_position_ids": [
-        "pos_backend",
-        "pos_frontend"
+        "pos_backend"
       ],
       "expected_unassigned_reason": null,
       "domain_tag": "backend"

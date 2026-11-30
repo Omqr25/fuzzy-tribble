@@ -1,0 +1,15 @@
+# Optional Compose override attaching an outbound bridge network (`matching_egress`)
+# for runtime Hugging Face downloads (when PRELOAD_EMBEDDING_MODEL="") or external
+# OpenAI-compatible LLM calls (EXTRACTION_LLM_* / EXPLANATION_LLM_*).
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.online.yml up --build
+services:
+  matching-service:
+    networks:
+      - matching_internal
+      - matching_egress
+
+networks:
+  matching_egress:
+    driver: bridge

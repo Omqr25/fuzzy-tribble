@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 import json
 import math
 from pathlib import Path
-import re
 import sys
 from typing import Any, NamedTuple
 
@@ -43,6 +42,7 @@ from app.schemas.position import (
     PositionEmbedRequest,
     PositionForAllocation,
 )
+import app.services.solver as solver_module
 from app.services.constraints import evaluate_eligibility
 from app.services.embedder import (
     EmbeddingModel,
@@ -59,150 +59,15 @@ from app.services.extractor import extract_with_heading_fallback
 from app.services.parser import count_non_pii_text_characters, parse_cv, scrub_pii
 from app.services.scorer import score_pairs
 from app.services.solver import solve_allocations
-from app.services.text_matching import (
-    compile_phrase_pattern,
-    contains_phrase,
-    normalize_text,
+from tests.conftest import (
+    CONCEPT_GROUPS,
+    FakeSentenceTransformer,
+    offline_concept_encode,
 )
-from tests.conftest import FakeSentenceTransformer
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures"
 GOLDEN_DATASET_PATH = FIXTURES_DIR / "golden_dataset.json"
 _MIN_EXTRACTED_TEXT_CHARS = 80
-
-# Canonical concept buckets for fast, deterministic offline semantic encoding
-# aligned with the bilingual domain vocabulary in golden_dataset.json.
-_CONCEPT_GROUPS: tuple[tuple[str, ...], ...] = (
-    (
-        "python",
-        "fastapi",
-        "postgresql",
-        "redis",
-        "pytest",
-        "microservices",
-        "rest apis",
-        "backend",
-        "django",
-        "asp.net",
-        "node.js",
-        "socket.io",
-        "واجهات برمجية",
-        "الواجهات البرمجية",
-        "خلفية",
-        "الخلفية",
-    ),
-    (
-        "sql",
-        "pandas",
-        "power bi",
-        "tableau",
-        "data analysis",
-        "etl",
-        "statistics",
-        "excel",
-        "data science",
-        "business informatics",
-        "تحليل البيانات",
-        "الاحصاء",
-        "الاحصاء التطبيقي",
-        "ذكاء الاعمال",
-    ),
-    (
-        "lte",
-        "5g",
-        "rf planning",
-        "telecommunications",
-        "telecommunications engineering",
-        "communications engineering",
-        "electrical engineering",
-        "cisco",
-        "huawei",
-        "transmission",
-        "matlab",
-        "networking",
-        "هندسة الاتصالات",
-        "هندسة اتصالات",
-        "اتصالات",
-        "الشبكات الخليوية",
-        "التراسل",
-    ),
-    (
-        "kubernetes",
-        "docker",
-        "terraform",
-        "linux",
-        "ci/cd",
-        "ansible",
-        "gitlab ci",
-        "prometheus",
-        "bash",
-        "computer engineering",
-        "البنية التحتية",
-        "السحابية",
-    ),
-    (
-        "siem",
-        "wireshark",
-        "nmap",
-        "incident response",
-        "splunk",
-        "iso 27001",
-        "firewall",
-        "penetration testing",
-        "cybersecurity",
-        "information security",
-        "network engineering",
-        "امن المعلومات",
-        "امن الشبكات",
-        "امن سيبراني",
-    ),
-    (
-        "react",
-        "typescript",
-        "flutter",
-        "dart",
-        "next.js",
-        "tailwind css",
-        "playwright",
-        "selenium",
-        "multimedia engineering",
-        "mobile",
-        "frontend",
-        "تطبيقات الموبايل",
-        "الموبايل",
-    ),
-    (
-        "computer science",
-        "software engineering",
-        "information technology",
-        "informatics engineering",
-        "هندسة معلوماتية",
-        "هندسه معلوماتيه",
-        "هندسة برمجيات",
-        "bsc",
-        "bachelor",
-        "بكالوريوس",
-    ),
-    (
-        "print layout",
-        "typography",
-        "fine arts",
-        "event coordination",
-        "book binding",
-        "التصميم الطباعي",
-        "الفنون الجميلة",
-        "مطبعة",
-        "الفعاليات الثقافية",
-    ),
-)
-
-_CONCEPT_PATTERNS: tuple[tuple[tuple[str, re.Pattern[str]], ...], ...] = tuple(
-    tuple(
-        (normalize_text(term), compile_phrase_pattern(normalize_text(term)))
-        for term in group
-    )
-    for group in _CONCEPT_GROUPS
-)
 
 WEIGHT_PRESETS: dict[str, ScoringWeights] = {
     "default": ScoringWeights(),
@@ -250,7 +115,10 @@ class GoldenEvalReport:
     mrr: float
     expected_unassigned_total: int
     expected_unassigned_hits: int
+    assigned_rankable: int
+    placement_hits: int
     placement_accuracy: float
+    assignment_coverage: float
     records: list[CandidateEvalRecord]
 
 
@@ -269,28 +137,6 @@ class _ParsedGoldenFixture:
     candidate_entries: tuple[dict[str, Any], ...]
     candidate_metadata: tuple[CandidateMetadata, ...]
     candidate_parsed_cvs: tuple[ParsedCV, ...]
-
-
-def offline_concept_encode(text: str) -> list[float]:
-    """Encode text into a deterministic L2-normalized domain concept vector."""
-    norm_text = normalize_text(text)
-    dim = len(_CONCEPT_PATTERNS)
-    if not norm_text:
-        return [0.0] * dim
-
-    vec = np.zeros(dim, dtype=np.float64)
-    for idx, term_patterns in enumerate(_CONCEPT_PATTERNS):
-        hits = sum(
-            1
-            for norm_term, pattern in term_patterns
-            if contains_phrase(norm_text, pattern, norm_term)
-        )
-        vec[idx] = float(hits)
-
-    norm = float(np.linalg.norm(vec))
-    if norm == 0.0:
-        return [0.0] * dim
-    return (vec / norm).tolist()
 
 
 @lru_cache(maxsize=1)
@@ -507,15 +353,18 @@ def run_golden_evaluation(
         assigned_position_id = assigned_by_id.get(cand_id)
 
         is_rankable = len(expected_top1) > 0
+        expected_top1_set = set(expected_top1)
         top1_hit = bool(
             is_rankable
             and ranked_pairs
             and ranked_pairs[0][1] >= threshold
-            and ranked_pairs[0][0] in expected_top1
+            and ranked_pairs[0][0] in expected_top1_set
         )
-        top3_target = expected_top3 or expected_top1
+        top3_eligible_above = [
+            pid for pid, sc, _ in ranked_pairs[:3] if sc >= threshold
+        ]
         top3_hit = bool(
-            is_rankable and (set(ranked_eligible_ids[:3]) & set(top3_target))
+            is_rankable and (set(top3_eligible_above) & expected_top1_set)
         )
 
         if expected_unassigned is not None:
@@ -536,18 +385,16 @@ def run_golden_evaluation(
             if top3_hit:
                 top3_hits += 1
 
-            expected_top1_set = set(expected_top1)
             rr = 0.0
-            for rank, pid in enumerate(ranked_eligible_ids, start=1):
-                if pid in expected_top1_set:
+            for rank, (pid, sc, _) in enumerate(ranked_pairs, start=1):
+                if sc >= threshold and pid in expected_top1_set:
                     rr = 1.0 / rank
                     break
             reciprocal_ranks.append(rr)
 
             if assigned_position_id is not None:
                 assigned_rankable += 1
-                placement_targets = set(expected_top3 or expected_top1)
-                if assigned_position_id in placement_targets:
+                if assigned_position_id in expected_top1_set:
                     placement_hits += 1
 
         records.append(
@@ -570,6 +417,9 @@ def run_golden_evaluation(
     placement_accuracy = (
         placement_hits / assigned_rankable if assigned_rankable > 0 else 0.0
     )
+    assignment_coverage = (
+        assigned_rankable / total_rankable if total_rankable > 0 else 0.0
+    )
 
     return GoldenEvalReport(
         total_rankable=total_rankable,
@@ -580,7 +430,10 @@ def run_golden_evaluation(
         mrr=mrr,
         expected_unassigned_total=expected_unassigned_total,
         expected_unassigned_hits=expected_unassigned_hits,
+        assigned_rankable=assigned_rankable,
+        placement_hits=placement_hits,
         placement_accuracy=placement_accuracy,
+        assignment_coverage=assignment_coverage,
         records=records,
     )
 
@@ -685,7 +538,14 @@ def format_golden_eval_report(
             f"({report.top3_accuracy:.1%})"
         ),
         f"MRR                      : {report.mrr:.4f}",
-        f"Placement Accuracy (SAT) : {report.placement_accuracy:.1%}",
+        (
+            f"Placement Accuracy (SAT) : {report.placement_hits}/{report.assigned_rankable} "
+            f"({report.placement_accuracy:.1%})"
+        ),
+        (
+            f"Assignment Coverage (SAT): {report.assigned_rankable}/{report.total_rankable} "
+            f"({report.assignment_coverage:.1%})"
+        ),
         (
             f"Expected Unassigned Match: {report.expected_unassigned_hits}/"
             f"{report.expected_unassigned_total} ({unassigned_acc:.1%})"
@@ -808,11 +668,26 @@ def _assert_valid_report(report: GoldenEvalReport) -> None:
     assert report.expected_unassigned_total == 5
     assert 0 <= report.top1_hits <= report.total_rankable
     assert 0 <= report.top3_hits <= report.total_rankable
+    assert 0 <= report.assigned_rankable <= report.total_rankable
+    assert 0 <= report.placement_hits <= report.assigned_rankable
     assert 0 <= report.expected_unassigned_hits <= report.expected_unassigned_total
     assert 0.0 <= report.top1_accuracy <= 1.0
     assert 0.0 <= report.top3_accuracy <= 1.0
     assert 0.0 <= report.mrr <= 1.0
     assert 0.0 <= report.placement_accuracy <= 1.0
+    assert 0.0 <= report.assignment_coverage <= 1.0
+    expected_placement = (
+        report.placement_hits / report.assigned_rankable
+        if report.assigned_rankable > 0
+        else 0.0
+    )
+    expected_coverage = (
+        report.assigned_rankable / report.total_rankable
+        if report.total_rankable > 0
+        else 0.0
+    )
+    assert report.placement_accuracy == pytest.approx(expected_placement)
+    assert report.assignment_coverage == pytest.approx(expected_coverage)
 
 
 class TestGoldenEvaluationSuite:
@@ -824,7 +699,8 @@ class TestGoldenEvaluationSuite:
         assert report.top3_accuracy == 1.0
         assert report.mrr >= 0.90
         assert report.expected_unassigned_hits == report.expected_unassigned_total
-        assert report.placement_accuracy >= 0.85
+        assert report.placement_accuracy >= 0.90
+        assert report.assignment_coverage >= 0.85
 
         records_by_id = {rec.candidate_id: rec for rec in report.records}
         assert records_by_id["cand_23"].unassigned_match is True
@@ -852,7 +728,7 @@ class TestGoldenEvaluationSuite:
         assert len(first.positions) == 6
         assert len(first.candidates) == 24
         assert len(second.candidates) == 24
-        assert len(first.candidates[0].vectors.skills) == len(_CONCEPT_GROUPS)
+        assert len(first.candidates[0].vectors.skills) == len(CONCEPT_GROUPS)
         assert first.candidates[0].vectors.skills != second.candidates[0].vectors.skills
 
     @pytest.mark.parametrize("preset_name", ["default", "lexical", "semantic"])
@@ -867,7 +743,8 @@ class TestGoldenEvaluationSuite:
         assert report.top3_accuracy == 1.0
         assert report.mrr >= 0.90
         assert report.expected_unassigned_hits == report.expected_unassigned_total
-        assert report.placement_accuracy >= 0.85
+        assert report.placement_accuracy >= 0.90
+        assert report.assignment_coverage >= 0.85
 
     @pytest.mark.parametrize(
         ("model_name", "expect_e5_prefix"),
@@ -905,12 +782,15 @@ class TestGoldenEvaluationSuite:
         assert report.top1_accuracy >= 0.90
         assert report.top3_accuracy == 1.0
         assert report.mrr >= 0.90
-        assert report.placement_accuracy >= 0.85
+        assert report.placement_accuracy >= 0.90
+        assert report.assignment_coverage >= 0.85
 
     def test_threshold_gating_and_invalid_inputs(self) -> None:
         strict_report = run_golden_evaluation(min_match_threshold=0.999)
         _assert_valid_report(strict_report)
         assert strict_report.top1_accuracy < 0.25
+        assert strict_report.top3_accuracy < 0.25
+        assert strict_report.assignment_coverage < 0.25
 
         with pytest.raises(ValueError, match="min_match_threshold"):
             run_golden_evaluation(min_match_threshold=1.5)
@@ -922,6 +802,100 @@ class TestGoldenEvaluationSuite:
                     "fake", _model=FakeSentenceTransformer(dimension=4)
                 ),
             )
+
+    def test_zero_vector_embeddings_fail_threshold_gating(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        base_entities = load_golden_entities()
+        zero_vec = [0.0] * len(CONCEPT_GROUPS)
+        zero_candidates = [
+            cand.model_copy(
+                update={
+                    "vectors": FacetedVectors(
+                        skills=list(zero_vec),
+                        academic=list(zero_vec),
+                        practical=list(zero_vec),
+                    )
+                }
+            )
+            for cand in base_entities.candidates
+        ]
+        zero_entities = GoldenEntities(
+            positions=base_entities.positions,
+            candidates=zero_candidates,
+            candidate_entries=base_entities.candidate_entries,
+        )
+        monkeypatch.setattr(
+            sys.modules[__name__],
+            "load_golden_entities",
+            lambda embed_fn=None, *, embed_model=None: zero_entities,
+        )
+
+        report = run_golden_evaluation()
+        _assert_valid_report(report)
+        assert report.top1_accuracy == 0.0
+        assert report.top3_accuracy == 0.0
+        assert report.mrr == 0.0
+        assert report.assigned_rankable == 0
+        assert report.placement_hits == 0
+        assert report.placement_accuracy == 0.0
+        assert report.assignment_coverage == 0.0
+
+    def test_reversed_scores_fail_top3_and_lower_placement_accuracy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        original_score_pairs = score_pairs
+
+        def reversed_score_pairs(candidates, positions, weights=None):
+            result = original_score_pairs(candidates, positions, weights=weights)
+            reversed_total = np.clip(1.0 - result.total_scores, 0.0, 1.0)
+            return replace(result, total_scores=reversed_total)
+
+        monkeypatch.setattr(sys.modules[__name__], "score_pairs", reversed_score_pairs)
+        monkeypatch.setattr(solver_module, "score_pairs", reversed_score_pairs)
+
+        report = run_golden_evaluation()
+        _assert_valid_report(report)
+
+        records_by_id = {rec.candidate_id: rec for rec in report.records}
+        cand_11 = records_by_id["cand_11"]
+        assert cand_11.ranked_eligible_ids[3] == "pos_devops"
+        assert cand_11.top3_hit is False
+        assert report.top3_accuracy < 1.0
+        assert report.mrr < 1.0
+        assert report.assigned_rankable > 0
+        assert report.placement_accuracy < 1.0
+
+    def test_assigning_telecom_or_cybersecurity_to_frontend_lowers_placement_accuracy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        original_score_pairs = score_pairs
+
+        def misrank_to_frontend(candidates, positions, weights=None):
+            result = original_score_pairs(candidates, positions, weights=weights)
+            scores = result.total_scores.copy()
+            cand_idx = {cid: idx for idx, cid in enumerate(result.candidate_ids)}
+            pos_idx = {pid: idx for idx, pid in enumerate(result.position_ids)}
+            frontend_j = pos_idx["pos_frontend"]
+            scores[cand_idx["cand_07"], pos_idx["pos_telecom"]] = 0.10
+            scores[cand_idx["cand_07"], frontend_j] = 0.999
+            scores[cand_idx["cand_12"], pos_idx["pos_cybersecurity"]] = 0.10
+            scores[cand_idx["cand_12"], frontend_j] = 0.999
+            return replace(result, total_scores=scores)
+
+        monkeypatch.setattr(sys.modules[__name__], "score_pairs", misrank_to_frontend)
+        monkeypatch.setattr(solver_module, "score_pairs", misrank_to_frontend)
+
+        report = run_golden_evaluation()
+        _assert_valid_report(report)
+
+        records_by_id = {rec.candidate_id: rec for rec in report.records}
+        assert records_by_id["cand_07"].assigned_position_id == "pos_frontend"
+        assert records_by_id["cand_12"].assigned_position_id == "pos_frontend"
+        assert records_by_id["cand_07"].top3_hit is False
+        assert records_by_id["cand_12"].top3_hit is False
+        assert report.placement_hits <= report.assigned_rankable - 2
+        assert report.placement_accuracy < 1.0
 
     def test_cli_entrypoint_and_weight_parsing(
         self, capsys: pytest.CaptureFixture[str]
@@ -935,6 +909,7 @@ class TestGoldenEvaluationSuite:
         assert "Top-3 Accuracy" in captured.out
         assert "MRR" in captured.out
         assert "Placement Accuracy (SAT)" in captured.out
+        assert "Assignment Coverage (SAT)" in captured.out
         assert "cand_01" in captured.out
         assert "cand_24" in captured.out
 

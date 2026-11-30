@@ -1,8 +1,22 @@
 services:
   matching-service:
-    # To pre-bake embedding weights into the image for fast startup / air-gapped hosts:
-    #   docker compose build --build-arg PRELOAD_EMBEDDING_MODEL=BAAI/bge-m3
-    build: .
+    # Air-gapped default: PRELOAD_EMBEDDING_MODEL defaults to BAAI/bge-m3 and
+    # TORCH_INDEX_URL defaults to CPU-only PyTorch so `docker compose up --build`
+    # bakes the model into /app/.cache/huggingface and passes /ready offline on
+    # the `internal: true` `matching_internal` network without outbound egress.
+    #
+    # Stale named volume trap: Docker populates `hf_cache` from the image's
+    # /app/.cache/huggingface layer only when the volume is first created. If
+    # `hf_cache` was created empty in an earlier run (e.g. with
+    # PRELOAD_EMBEDDING_MODEL="") or holds a different baked model, it will
+    # shadow the new image layer. Run:
+    #   docker compose down -v && docker compose up --build
+    # to recreate `hf_cache` from the newly built image.
+    build:
+      context: .
+      args:
+        PRELOAD_EMBEDDING_MODEL: ${PRELOAD_EMBEDDING_MODEL:-BAAI/bge-m3}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
     env_file: .env
     environment:
       HF_HOME: /app/.cache/huggingface
@@ -26,10 +40,12 @@ services:
     #        X-API-Key: <INTERNAL_API_KEY>
     #      (Health probes `/health` and `/ready` do not require `X-API-Key`.)
     #
-    # Note: Because `matching_internal` has `internal: true`, outbound internet
-    # access is disabled at runtime. Bake the model at build time (see above) or
-    # seed `hf_cache` before running offline; if runtime Hugging Face downloads
-    # or external LLM APIs are required, attach an egress network as well.
+    # Optional online mode: because `matching_internal` has `internal: true`,
+    # outbound internet egress is blocked at runtime by default. When runtime
+    # Hugging Face downloads (e.g. --build-arg PRELOAD_EMBEDDING_MODEL="") or
+    # external OpenAI-compatible LLM calls (EXTRACTION_LLM_* / EXPLANATION_LLM_*)
+    # are needed, layer `docker-compose.online.yml` on top:
+    #   docker compose -f docker-compose.yml -f docker-compose.online.yml up --build
     healthcheck:
       test:
         [
